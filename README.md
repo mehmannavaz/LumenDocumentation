@@ -92,6 +92,7 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 - [ ] **Better flow system** — redesigned flow experience on top of `:::flow` (spec in progress)
 - [ ] **AI-ready empty document** — a structured, placeholder-marked starter doc an AI assistant can fill in one pass
 - [ ] Multi-language UI + automatic translation of pages (partial: AI translate action exists; full i18n still open)
+- [ ] Password for encryption and decryption documentations 
 
 ## Fixes in v1.2
 
