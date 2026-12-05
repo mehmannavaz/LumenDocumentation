@@ -34,7 +34,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.2',
+      version: '1.2.1',
       author: '',
       icon: '✦',
     },
@@ -42,6 +42,7 @@ const Lumen = (() => {
     history: [],
     annotations: {},
     lastVisited: {},
+    prevVisit: 0,           // time of the visit before this one (status bar)
     searchIndex: [],
   };
 
@@ -59,6 +60,16 @@ const Lumen = (() => {
   const wordCount = (text) => (text.match(/\S+/g) || []).length;
   const readingTime = (text) => Math.max(1, Math.ceil(wordCount(text) / 220));
   const escapeHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+  // Inline icons for the page header and meta row — they inherit the text colour
+  const svgIcon = (inner) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+  const ICON = {
+    file: svgIcon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>'),
+    clock: svgIcon('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>'),
+    pen: svgIcon('<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>'),
+    trash: svgIcon('<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
+  };
+  ICON.edit = ICON.pen;
 
   // Auto-detect text direction based on character content.
   // Returns 'rtl' if the text has more RTL characters (Persian/Arabic/Hebrew) than LTR, else 'ltr'.
@@ -278,7 +289,7 @@ const Lumen = (() => {
           </div>
           <div class="version-actions">
             <button class="btn" data-restore="${v.id}">Restore</button>
-            <button class="btn" data-delversion="${v.id}">✕</button>
+            <button class="btn" data-delversion="${v.id}" title="Delete snapshot" aria-label="Delete snapshot">✕</button>
           </div>
         </div>`).join('');
       list.querySelectorAll('[data-restore]').forEach(b => b.addEventListener('click', () => restoreVersion(b.dataset.restore)));
@@ -288,12 +299,17 @@ const Lumen = (() => {
         openVersions();
       }));
     }
-    $('#versionsModal').classList.add('open');
+    openModal('versionsModal');
   }
-  function restoreVersion(id) {
+  async function restoreVersion(id) {
     const v = versions.find(x => x.id === id);
     if (!v) return;
-    if (!confirm('Restore "' + v.label + '"?\n\nYour current state is snapshotted first, so nothing is lost.')) return;
+    const ok = await uiConfirm({
+      title: 'Restore this snapshot?',
+      message: `“${v.label}” (${v.pageCount} pages) will replace the current pages. The current state is snapshotted first, so nothing is lost.`,
+      okLabel: 'Restore',
+    });
+    if (!ok) return;
     snapshot('Auto — before restore');
     state.pages = JSON.parse(JSON.stringify(v.data.pages));
     if (v.data.doc) state.doc = { ...v.data.doc };
@@ -304,7 +320,7 @@ const Lumen = (() => {
     gcFiles();
     renderSidebar();
     go(state.pages[0] ? state.pages[0].id : null);
-    $('#versionsModal').classList.remove('open');
+    closeModal('versionsModal');
     toast('Restored: ' + v.label, '⏱');
   }
 
@@ -315,6 +331,8 @@ const Lumen = (() => {
     const brandDot = document.querySelector('.brand-dot');
     if (brandText) brandText.textContent = state.doc.name || 'Lumen';
     if (brandVersion) brandVersion.textContent = state.doc.version ? 'v' + state.doc.version : '';
+    const brandHome = document.getElementById('brandHome');
+    if (brandHome) brandHome.href = state.pages[0] ? '#' + state.pages[0].id : '#';
     // brand-dot is a colored circle, leave it alone
     document.title = state.doc.name + (state.doc.description ? ' · ' + state.doc.description : '');
     let metaDesc = document.querySelector('meta[name="description"]');
@@ -348,7 +366,10 @@ const Lumen = (() => {
     renderer.heading = (text, level, raw, slugger) => {
       // marked v4 passes a Slugger as 4th arg — it dedupes repeated headings
       const id = slugger ? slugger.slug(raw) : slugify(raw);
-      return `<h${level} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true"></a>${text}</h${level}>`;
+      // Anchor links carry "pageId,anchor" so they also work from the editor
+      // preview and in shared / exported copies
+      const pid = state.currentPageId || '';
+      return `<h${level} id="${id}"><a class="anchor" href="#${pid},${id}" aria-label="Link to this section"></a>${text}</h${level}>`;
     };
     const originalLink = renderer.link.bind(renderer);
     renderer.link = (href, title, text) => {
@@ -607,6 +628,8 @@ const Lumen = (() => {
     html = restoreMath(html);
     // Resolve file:// references to their stored data URLs (so the editor source stays short)
     html = resolveFileRefs(html);
+    // Wide tables scroll inside their own wrapper instead of stretching the page
+    html = html.replace(/(<table\b[\s\S]*?<\/table>)/g, '<div class="table-wrap">$1</div>');
     return window.DOMPurify ? DOMPurify.sanitize(html, {
       ADD_TAGS: ['div', 'span', 'audio', 'video', 'source', 'embed', 'figure', 'figcaption', 'iframe', 'details', 'summary'],
       ADD_ATTR: ['class', 'data-page', 'data-code', 'data-spec', 'data-spec-url', 'data-endpoint', 'data-method', 'data-path', 'data-scheme', 'data-math-idx', 'data-display', 'data-tour', 'data-flow', 'data-slider', 'data-embed-id', 'data-embed-act', 'id', 'target', 'rel', 'aria-hidden', 'controls', 'src', 'srcdoc', 'type', 'width', 'height', 'style', 'sandbox', 'loading', 'allowfullscreen', 'referrerpolicy', 'open'],
@@ -718,6 +741,8 @@ const Lumen = (() => {
     state.currentPageId = pageId;
     state.history.push(pageId);
     if (state.history.length > 50) state.history.shift();
+    // Keep the time of the previous visit (shown in the status bar), then record this one
+    state.prevVisit = state.lastVisited[pageId] || 0;
     state.lastVisited[pageId] = Date.now();
     save();
     renderPage(pageId, anchor);
@@ -725,6 +750,7 @@ const Lumen = (() => {
     renderStatusbar();
     window.scrollTo({ top: 0, behavior: 'instant' });
     document.getElementById('content').scrollTop = 0;
+    updateActiveTOC();
   }
 
   function goNext() {
@@ -751,41 +777,46 @@ const Lumen = (() => {
 
     const prev = state.pages[idx - 1];
     const next = state.pages[idx + 1];
-    const prevHtml = prev ? `<a class="page-nav-link prev" onclick="Lumen.go('${prev.id}')"><div class="page-nav-label">← Previous</div><div class="page-nav-title">${escapeHtml(prev.title)}</div></a>` : '<div></div>';
-    const nextHtml = next ? `<a class="page-nav-link next" onclick="Lumen.go('${next.id}')"><div class="page-nav-label">Next →</div><div class="page-nav-title">${escapeHtml(next.title)}</div></a>` : '<div></div>';
-
     const pageDir = page.dir || detectDirection(page.content || '') || state.settings.dir;
     const dirAttr = pageDir === 'rtl' ? 'dir="rtl"' : (pageDir === 'auto' ? 'dir="auto"' : 'dir="ltr"');
+    // Arrows follow the reading direction: "previous" sits at the start edge
+    const rtl = pageDir === 'rtl';
+    const backArrow = rtl ? '→' : '←';
+    const fwdArrow = rtl ? '←' : '→';
+    const prevHtml = prev ? `<a class="page-nav-link prev" href="#${prev.id}" onclick="Lumen.go('${prev.id}'); return false;"><div class="page-nav-label">${backArrow} Previous</div><div class="page-nav-title">${escapeHtml(prev.title)}</div></a>` : '<div></div>';
+    const nextHtml = next ? `<a class="page-nav-link next" href="#${next.id}" onclick="Lumen.go('${next.id}'); return false;"><div class="page-nav-label">Next ${fwdArrow}</div><div class="page-nav-title">${escapeHtml(next.title)}</div></a>` : '<div></div>';
+
+    const homeId = state.pages[0] ? state.pages[0].id : pageId;
+    // Header actions (hidden in viewer mode by CSS)
+    const actions = `
+        <div class="page-header-actions">
+          <button type="button" class="page-action-btn" onclick="Lumen.openEditor('${pageId}')" title="Edit this page">${ICON.edit} Edit</button>
+          <button type="button" class="page-action-btn page-action-delete" onclick="Lumen.deletePage('${pageId}')" title="Delete this page">${ICON.trash} Delete</button>
+        </div>`;
 
     // Cover layout: title slide — no breadcrumb, no page-meta, larger title
     const headerHtml = isCover ? `
       <div class="page-header cover-header">
-        <div class="page-header-actions">
-          <button class="page-action-btn" onclick="Lumen.openEditor('${pageId}')" title="Edit page">✎ Edit</button>
-          <button class="page-action-btn page-action-delete" onclick="Lumen.deletePage('${pageId}')" title="Delete page">🗑</button>
-        </div>
+        ${actions}
         <h1 class="page-title cover-title">${escapeHtml(page.title)}</h1>
         ${subtitle}
       </div>
     ` : `
       <div class="page-header">
-        <div class="page-header-actions">
-          <button class="page-action-btn" onclick="Lumen.openEditor('${pageId}')" title="Edit page">✎ Edit</button>
-          <button class="page-action-btn page-action-delete" onclick="Lumen.deletePage('${pageId}')" title="Delete page">🗑</button>
-        </div>
+        ${actions}
         <div class="page-breadcrumb">
-          <a onclick="Lumen.go('cover')">Home</a>
+          <a class="internal-link" data-page="${homeId}" href="#${homeId}">Home</a>
           <span class="sep">/</span>
           <span>${escapeHtml(page.section || 'Documentation')}</span>
           <span class="sep">/</span>
-          <span style="color: var(--accent);">${escapeHtml(page.title)}</span>
+          <span class="crumb-current">${escapeHtml(page.title)}</span>
         </div>
         <h1 class="page-title">${escapeHtml(page.title)}</h1>
         ${subtitle}
         <div class="page-meta">
-          <span class="page-meta-item">📄 Page ${num} of ${total}</span>
-          <span class="page-meta-item">⏱ ${readingTime(page.content || '')} min read</span>
-          <span class="page-meta-item">📝 ${wordCount(page.content || '')} words</span>
+          <span class="page-meta-item">${ICON.file} Page ${num} of ${total}</span>
+          <span class="page-meta-item">${ICON.clock} ${readingTime(page.content || '')} min read</span>
+          <span class="page-meta-item">${ICON.pen} ${wordCount(page.content || '')} words</span>
           ${tags ? `<span class="page-meta-item">${tags}</span>` : ''}
         </div>
       </div>
@@ -840,9 +871,16 @@ const Lumen = (() => {
       });
     });
 
-    // Image zoom
+    // Image zoom: click, or Enter / Space when the image has focus
     $$('#page img').forEach(img => {
       img.addEventListener('click', () => zoomImage(img.src));
+      if (img.closest('.slider')) return; // carousel slides belong to the slider
+      img.tabIndex = 0;
+      img.setAttribute('role', 'button');
+      img.setAttribute('aria-label', 'Zoom image' + (img.alt ? ': ' + img.alt : ''));
+      img.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); zoomImage(img.src); }
+      });
     });
 
     // Internal links
@@ -853,8 +891,9 @@ const Lumen = (() => {
       });
     });
 
-    // Build TOC from headings (h2-h4)
+    // Build TOC from headings (h2-h4), then reset the reading progress for this page
     renderTOC();
+    updateActiveTOC();
 
     // Update URL hash
     if (window.location.hash !== '#' + pageId) {
@@ -1336,10 +1375,10 @@ const Lumen = (() => {
       const controls = document.createElement('div');
       controls.className = 'tour-controls';
       controls.innerHTML =
-        '<button class="tour-btn prev" title="Previous step">‹</button>' +
-        '<div class="tour-dots">' + steps.map((_, i) => `<span class="tour-dot${i === 0 ? ' active' : ''}" data-i="${i}"></span>`).join('') + '</div>' +
-        '<span class="tour-counter">1 / ' + steps.length + '</span>' +
-        '<button class="tour-btn next" title="Next step">›</button>';
+        '<button class="tour-btn prev" type="button" title="Previous step" aria-label="Previous step">‹</button>' +
+        '<div class="tour-dots">' + steps.map((_, i) => `<button type="button" class="tour-dot${i === 0 ? ' active' : ''}" data-i="${i}" aria-label="Go to step ${i + 1}"></button>`).join('') + '</div>' +
+        '<span class="tour-counter" aria-live="polite">1 / ' + steps.length + '</span>' +
+        '<button class="tour-btn next" type="button" title="Next step" aria-label="Next step">›</button>';
       tour.innerHTML = '';
       tour.appendChild(stage);
       tour.appendChild(caption);
@@ -1370,6 +1409,9 @@ const Lumen = (() => {
         caption.textContent = (current + 1) + '. ' + (s.alt || '');
         caption.style.display = s.alt ? '' : 'none';
         controls.querySelector('.tour-counter').textContent = (current + 1) + ' / ' + steps.length;
+        // The arrows fade out at the first / last step
+        controls.querySelector('.prev').disabled = current === 0;
+        controls.querySelector('.next').disabled = current === steps.length - 1;
         controls.querySelectorAll('.tour-dot').forEach((d, di) => d.classList.toggle('active', di === current));
         renderHotspots();
         if (viaHotspot) {
@@ -1579,12 +1621,12 @@ const Lumen = (() => {
   function renderTOC() {
     const headings = $$('#page .markdown h2, #page .markdown h3, #page .markdown h4');
     const list = $('#tocList');
-    if (!headings.length) { list.innerHTML = '<li style="padding: 8px 10px; font-size: 11px; color: var(--text-muted);">No sections on this page.</li>'; return; }
+    if (!headings.length) { list.innerHTML = '<li class="toc-empty">No sections on this page.</li>'; return; }
     list.innerHTML = Array.from(headings).map(h => {
       const level = h.tagName.toLowerCase();
       const id = h.id;
       const text = h.textContent;
-      return `<li><a class="toc-link level-${level.replace('h','')}" data-anchor="${id}" onclick="Lumen.scrollToAnchor('${id}')">${escapeHtml(text)}</a></li>`;
+      return `<li><a class="toc-link level-${level.replace('h','')}" data-anchor="${id}" href="#${state.currentPageId},${id}" onclick="Lumen.scrollToAnchor('${id}'); return false;">${escapeHtml(text)}</a></li>`;
     }).join('');
 
     // Active heading on scroll — bind ONCE (rebinding on every render leaked listeners)
@@ -1596,19 +1638,22 @@ const Lumen = (() => {
   }
 
   function updateActiveTOC() {
+    // Reading progress — shown on every page, with or without headings
+    const contentEl = $('#content');
+    const total = contentEl.scrollHeight - contentEl.clientHeight;
+    const pct = total > 0 ? Math.min(100, Math.round((contentEl.scrollTop / total) * 100)) : 100;
+    $('#statusProgressBar').style.width = pct + '%';
+    const pctLabel = $('#statusProgress');
+    if (pctLabel) pctLabel.textContent = pct + '%';
     const headings = $$('#page .markdown h2, #page .markdown h3, #page .markdown h4');
     if (!headings.length) return;
-    const scrollY = $('#content').scrollTop + 100;
+    const scrollY = contentEl.scrollTop + 100;
     let active = headings[0];
     for (const h of headings) {
       if (h.offsetTop <= scrollY) active = h;
       else break;
     }
     $$('.toc-link').forEach(l => l.classList.toggle('active', l.dataset.anchor === active.id));
-    // Update progress
-    const total = $('#content').scrollHeight - $('#content').clientHeight;
-    const pct = total > 0 ? Math.min(100, Math.round(($('#content').scrollTop / total) * 100)) : 100;
-    $('#statusProgressBar').style.width = pct + '%';
   }
 
   function scrollToAnchor(id) {
@@ -1621,6 +1666,8 @@ const Lumen = (() => {
 
   function renderSidebar() {
     const sidebar = $('#sidebar');
+    // Captured before the re-render: a focused nav item is about to be replaced
+    const hadFocus = sidebar.contains(document.activeElement);
     // Group pages by section
     const sections = {};
     state.pages.forEach(p => {
@@ -1651,17 +1698,29 @@ const Lumen = (() => {
 
     sidebar.innerHTML = html;
 
-    // Click handlers
+    // Keep the current page in view in a long list, and keep keyboard focus on it
+    const active = sidebar.querySelector('.nav-item.active');
+    if (active) {
+      active.scrollIntoView({ block: 'nearest' });
+      if (hadFocus) active.focus({ preventScroll: true });
+    }
+
+    // Click handlers — every item is a real link; navigation goes through go()
     $$('.nav-item').forEach(item => {
-      item.addEventListener('click', () => go(item.dataset.page));
+      item.addEventListener('click', (e) => {
+        e.preventDefault();
+        go(item.dataset.page);
+        if (isPhone()) toggleSidebar(false); // close the drawer after choosing a page
+      });
     });
+    syncSidebarBtn();
   }
 
   function navItemHTML(p, isBookmark) {
     const active = p.id === state.currentPageId ? ' active' : '';
     const bookmarked = state.bookmarks.includes(p.id) ? ' bookmarked' : '';
     const tag = p.tag ? `<span class="nav-tag">${escapeHtml(p.tag)}</span>` : '';
-    return `<a class="nav-item${active}${bookmarked}" data-page="${p.id}" title="${escapeHtml(p.title)}">
+    return `<a class="nav-item${active}${bookmarked}" href="#${p.id}" data-page="${p.id}" title="${escapeHtml(p.title)}"${active ? ' aria-current="page"' : ''}>
       <span class="nav-icon">${p.icon || '📄'}</span>
       <span class="nav-label">${escapeHtml(p.title)}</span>
       ${tag}
@@ -1673,12 +1732,16 @@ const Lumen = (() => {
     if (!page) return;
     const idx = state.pages.findIndex(p => p.id === state.currentPageId);
     const total = state.pages.length;
-    $('#statusPage').textContent = `${idx + 1} / ${total} · ${page.title}`;
+    const pageEl = $('#statusPage');
+    pageEl.textContent = `${idx + 1} / ${total} · ${page.title}`;
+    pageEl.title = page.title; // full title on hover, in case it is truncated
     $('#statusWords').textContent = `${wordCount(page.content || '').toLocaleString()} words`;
     $('#statusReading').textContent = `${readingTime(page.content || '')} min read`;
     $('#statusLang').textContent = (page.dir || state.settings.dir).toUpperCase();
-    const last = state.lastVisited[page.id];
-    $('#statusLastVisited').textContent = last ? `Last visited ${timeAgo(last)}` : '';
+    // "Last visited" is the visit before this one — nothing to show on a first visit
+    const prev = state.prevVisit;
+    $('#statusLastVisited').textContent = prev ? `Last visited ${timeAgo(prev)}` : '';
+    $('#statusVisitedWrap').style.display = prev ? '' : 'none';
   }
 
   function timeAgo(ts) {
@@ -1694,11 +1757,13 @@ const Lumen = (() => {
 
   // -------- Themes --------
   const THEMES = ['midnight', 'glass', 'daylight', 'sepia', 'terminal'];
+  const themeLabel = (t) => t.charAt(0).toUpperCase() + t.slice(1);
   function setTheme(theme) {
     state.settings.theme = theme;
     document.body.setAttribute('data-theme', theme);
-    $('#themeVal').textContent = theme;
+    $('#themeVal').textContent = themeLabel(theme);
     save();
+    applyAccent(); // a custom accent is re-fitted to the new background
     renderThemeGrid();
     // Keep Mermaid diagrams in sync with light/dark themes
     if (window.mermaid) {
@@ -1711,8 +1776,9 @@ const Lumen = (() => {
   }
   function cycleTheme() {
     const i = THEMES.indexOf(state.settings.theme);
-    setTheme(THEMES[(i + 1) % THEMES.length]);
-    toast(`Theme: ${THEMES[(i + 1) % THEMES.length]}`);
+    const next = THEMES[(i + 1) % THEMES.length];
+    setTheme(next);
+    toast(`Theme: ${themeLabel(next)}`, '🎨');
   }
   function renderThemeGrid() {
     const grid = $('#themeGrid');
@@ -1724,10 +1790,10 @@ const Lumen = (() => {
       terminal: 'linear-gradient(135deg, #000, #0a1a0a)',
     };
     grid.innerHTML = THEMES.map(t => `
-      <div class="theme-card ${state.settings.theme === t ? 'active' : ''}" data-theme="${t}">
-        <div class="swatch" style="background: ${swatches[t]}; border: 1px solid var(--border);"></div>
-        <div>${t}</div>
-      </div>
+      <button type="button" class="theme-card ${state.settings.theme === t ? 'active' : ''}" data-theme="${t}" aria-pressed="${state.settings.theme === t}">
+        <span class="swatch" style="background: ${swatches[t]}; border: 1px solid var(--border);"></span>
+        <span>${themeLabel(t)}</span>
+      </button>
     `).join('');
     $$('.theme-card').forEach(c => c.addEventListener('click', () => setTheme(c.dataset.theme)));
   }
@@ -1745,32 +1811,79 @@ const Lumen = (() => {
     applyAccent();
     applyCustomCss();
     applyViewMode();
-    $('#themeVal').textContent = state.settings.theme;
+    $('#themeVal').textContent = themeLabel(state.settings.theme);
     $('#fontVal').textContent = state.settings.font + 'px';
     $('#dirVal').textContent = state.settings.dir.toUpperCase();
     $('#densityVal').textContent = state.settings.density;
     $('#fontSlider').value = state.settings.font;
+    // Segmented buttons show the active option (also for screen readers)
+    $$('[data-dir]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dir === state.settings.dir)));
+    $$('[data-density]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.density === state.settings.density)));
     renderThemeGrid();
   }
 
   // -------- Customization: accent color + custom CSS --------
+  // A custom accent is often too dark or too light to be used as text on the
+  // theme background, so a readable "accent text" variant is derived from it
+  // (same hue, adjusted lightness), plus the best text colour for the accent itself.
+  function parseColor(str) {
+    const s = String(str || '').trim();
+    let m = s.match(/^#([0-9a-f]{3})$/i);
+    if (m) return m[1].split('').map(c => parseInt(c + c, 16));
+    m = s.match(/^#([0-9a-f]{6})$/i);
+    if (m) { const n = parseInt(m[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+    m = s.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?/i);
+    if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+    return null;
+  }
+  const toHex = (rgb) => '#' + rgb.slice(0, 3).map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+  function luminance(rgb) {
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+  }
+  const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const mixRgb = (a, b, t) => a.slice(0, 3).map((v, i) => v + (b[i] - v) * t);
+  // The surface that cards and inputs use, composited over the page background
+  function themeSurface() {
+    const cs = getComputedStyle(document.body);
+    const bg = parseColor(cs.getPropertyValue('--bg')) || [14, 14, 18];
+    const el = parseColor(cs.getPropertyValue('--bg-elevated'));
+    return el && el[3] < 1 ? mixRgb(bg, el, el[3]) : (el || bg);
+  }
+  // Nudge the accent toward white (dark themes) or near-black (light themes)
+  // until it reads well on both the surface and its own 18% tint.
+  function readableAccent(accent, bg) {
+    const light = luminance(bg) > 0.4;
+    const goal = light ? [26, 26, 31] : [255, 255, 255];
+    const tint = mixRgb(bg, accent, 0.18);
+    const score = (c) => Math.min(contrast(c, bg), contrast(c, tint));
+    let best = accent, bestScore = score(accent);
+    for (let t = 0.1; t <= 1.0001; t += 0.05) {
+      const cand = mixRgb(accent, goal, t);
+      const s = score(cand);
+      if (s > bestScore) { best = cand; bestScore = s; }
+      if (s >= 7) break;
+    }
+    return toHex(best);
+  }
   function applyAccent() {
     const c = state.settings.accent;
     const root = document.documentElement;
-    if (!c) {
+    const rgb = parseColor(c);
+    if (!rgb) {
       // reset to theme defaults
-      root.style.removeProperty('--accent');
-      root.style.removeProperty('--accent-bright');
-      root.style.removeProperty('--accent-dim');
-      root.style.removeProperty('--accent-glow');
+      ['--accent', '--accent-bright', '--accent-dim', '--accent-glow', '--accent-text', '--on-accent'].forEach(p => root.style.removeProperty(p));
     } else {
-      root.style.setProperty('--accent', c);
-      root.style.setProperty('--accent-bright', c);
-      root.style.setProperty('--accent-dim', `color-mix(in srgb, ${c} 18%, transparent)`);
-      root.style.setProperty('--accent-glow', `color-mix(in srgb, ${c} 35%, transparent)`);
+      const hex = toHex(rgb);
+      root.style.setProperty('--accent', hex);
+      root.style.setProperty('--accent-bright', hex);
+      root.style.setProperty('--accent-dim', `color-mix(in srgb, ${hex} 18%, transparent)`);
+      root.style.setProperty('--accent-glow', `color-mix(in srgb, ${hex} 35%, transparent)`);
+      root.style.setProperty('--accent-text', readableAccent(rgb, themeSurface()));
+      root.style.setProperty('--on-accent', contrast(rgb, [0, 0, 0]) >= contrast(rgb, [255, 255, 255]) ? '#000000' : '#ffffff');
     }
     const picker = $('#accentColor');
-    if (picker) picker.value = c || '#d4af7f';
+    if (picker) picker.value = rgb ? toHex(rgb) : '#d4af7f';
   }
 
   function applyCustomCss() {
@@ -1804,6 +1917,7 @@ const Lumen = (() => {
     const btn = $('#toggleViewMode');
     if (btn) {
       btn.classList.toggle('is-on', !!state.settings.viewMode);
+      btn.setAttribute('aria-pressed', String(!!state.settings.viewMode));
       btn.title = state.settings.viewMode ? 'Viewer mode is ON — click to enable editing [V]' : 'Toggle viewer mode (hide all editing UI) [V]';
     }
   }
@@ -1919,16 +2033,19 @@ const Lumen = (() => {
     const clone = document.documentElement.cloneNode(true);
     // remove dynamic nodes that will be re-created at boot
     clone.querySelectorAll('#fileProgressOverlay, #lumenCustomCss, style[data-lumen-lib-css], script[data-lumen-lib]').forEach(n => n.remove());
+    // Runtime custom properties (font size, density, accent) are re-applied on boot
+    clone.removeAttribute('style');
     // reset body state classes
     const cloneBody = clone.querySelector('body');
     if (cloneBody) cloneBody.removeAttribute('class');
     // reset overlays + loading screen
-    clone.querySelectorAll('.modal-overlay, .cmd-overlay, .grid-view, .editor-overlay, .zoom-overlay, .search-results, .editor-drophint')
+    clone.querySelectorAll('.modal-overlay, .cmd-overlay, .grid-view, .editor-overlay, .zoom-overlay, .search-results, .editor-drophint, .more-menu')
       .forEach(el => el.classList.remove('open'));
+    clone.querySelectorAll('.is-dirty, .is-shown').forEach(el => el.classList.remove('is-dirty', 'is-shown'));
     const loading = clone.querySelector('#loading');
     if (loading) loading.classList.remove('hidden');
     // clear runtime-rendered content (it is rebuilt from the embedded pages)
-    ['page', 'sidebar', 'tocList', 'gridContainer', 'editorPreview', 'versionsList', 'cmdResults', 'searchResults'].forEach(id => {
+    ['page', 'sidebar', 'tocList', 'gridContainer', 'editorPreview', 'versionsList', 'cmdResults', 'searchResults', 'moreMenu', 'shortcutsBody', 'sectionList'].forEach(id => {
       const el = clone.querySelector('#' + id);
       if (el) el.innerHTML = '';
     });
@@ -1936,6 +2053,12 @@ const Lumen = (() => {
     if (editorText) editorText.textContent = '';
     // reset scroll-dependent attributes on dynamic widgets
     clone.querySelectorAll('[data-slider]').forEach(el => el.remove());
+    // drop transient UI-state classes (dirty markers, collapsed sidebar, hidden
+    // toolbar, editor pane choice) so the export boots in its default layout
+    clone.querySelectorAll('.is-dirty, .is-shown, .editor-show-preview, .sidebar-collapsed').forEach(el => {
+      el.classList.remove('is-dirty', 'is-shown', 'editor-show-preview', 'sidebar-collapsed');
+    });
+    clone.querySelectorAll('.editor-toolbar').forEach(el => el.classList.remove('hidden'));
     clone.querySelectorAll('.tour, .flow-chart').forEach(el => el.remove());
 
     let fullHtml = '<!DOCTYPE html>\n' + clone.outerHTML;
@@ -2025,8 +2148,8 @@ const Lumen = (() => {
     $('#newDocDesc').value = state.doc.description !== 'A single-file static documentation engine' ? state.doc.description : '';
     $('#newDocVersion').value = state.doc.version !== '1.0' ? state.doc.version : '1.0';
     $('#newDocIcon').value = state.doc.icon !== '✦' ? state.doc.icon : '📚';
-    $('#newDocModal').classList.add('open');
-    setTimeout(() => $('#newDocName').focus(), 50);
+    openModal('newDocModal');
+    setTimeout(() => { const n = $('#newDocName'); n.focus(); n.select(); }, 80);
   }
 
   function confirmNewDoc() {
@@ -2068,18 +2191,24 @@ const Lumen = (() => {
     save();
     renderSidebar();
     go('cover');
-    $('#newDocModal').classList.remove('open');
+    closeModal('newDocModal');
     toast('Created new document: ' + name);
   }
 
   // -------- Universal delete page --------
-  // Used by the editor, the grid view, and any other UI that needs to delete a page.
-  function deletePage(pageId) {
+  // Used by the editor, the grid view, and the command palette. Asks first
+  // (in-app dialog) and resolves to true when the page was deleted.
+  async function deletePage(pageId) {
     if (!pageId) return false;
     const page = state.pages.find(p => p.id === pageId);
     if (!page) return false;
-    // Confirm before deleting
-    if (!confirm('Delete "' + page.title + '"? A snapshot is taken first, so you can restore it from History (H).')) return false;
+    const ok = await uiConfirm({
+      title: 'Delete this page?',
+      message: `“${page.title}” will be removed. A snapshot is taken first, so it can be restored from Version history.`,
+      okLabel: 'Delete page',
+      danger: true,
+    });
+    if (!ok) return false;
     snapshot('Before deleting "' + page.title + '"');
     // Remove from pages
     state.pages = state.pages.filter(p => p.id !== pageId);
@@ -2114,7 +2243,7 @@ const Lumen = (() => {
         go('cover');
       }
     }
-    toast('Page deleted — restore it anytime with H (History)');
+    toast('Page deleted — restore it anytime from Version history (H)');
     return true;
   }
 
@@ -2171,19 +2300,80 @@ const Lumen = (() => {
     return Promise.resolve();
   }
 
+  // "Dirty" means the form differs from what is stored — closing asks first.
+  let editorBaseline = '';
+  const editorSignature = () => JSON.stringify([$('#editorIcon').value, $('#editorTitle').value, $('#editorSection').value, $('#editorText').value]);
+  const editorIsDirty = () => $('#editorOverlay').classList.contains('is-dirty');
+  function refreshEditorDirty() {
+    const dirty = editorSignature() !== editorBaseline;
+    $('#editorOverlay').classList.toggle('is-dirty', dirty);
+    $('#editorStatusText').textContent = dirty ? 'Unsaved changes' : 'All changes saved';
+  }
+  function markEditorClean() {
+    editorBaseline = editorSignature();
+    refreshEditorDirty();
+  }
+  function confirmDiscardEdits(message) {
+    return uiConfirm({ title: 'Discard unsaved changes?', message, okLabel: 'Discard changes', danger: true });
+  }
+  // The toolbar can be hidden to give the text more room (phones)
+  function hideToolbar(hidden) {
+    $('#editorToolbar').classList.toggle('hidden', hidden);
+    $('#tbHideToolbar').setAttribute('aria-expanded', String(!hidden));
+    $('#tbShowToolbar').classList.toggle('is-shown', hidden);
+  }
+  // Phones show one pane at a time: Write (source) or Preview
+  function setEditorPane(pane) {
+    const preview = pane === 'preview';
+    document.body.classList.toggle('editor-show-preview', preview);
+    $$('.mode-btn').forEach(b => {
+      const on = b.dataset.pane === pane;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    if (!preview) $('#editorText').focus();
+  }
+  // Place an editor dropdown under its toolbar button, kept inside the window
+  // and opening from the correct side in right-to-left layouts.
+  function placeEditorMenu(menu, btn) {
+    const overlayRect = $('#editorOverlay').getBoundingClientRect();
+    const rect = btn.getBoundingClientRect();
+    menu.style.top = (rect.bottom - overlayRect.top + 6) + 'px';
+    const width = menu.offsetWidth; // measurable even while the menu is invisible
+    const rtl = document.documentElement.dir === 'rtl';
+    let left = rtl ? rect.right - width : rect.left;
+    left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+    menu.style.left = (left - overlayRect.left) + 'px';
+  }
+
   function openEditor(pageId) {
     if (state.settings.viewMode) { toast('Viewer mode is on — press V to enable editing', '🔒'); return; }
+    const overlay = $('#editorOverlay');
+    if (overlay.classList.contains('open')) {
+      if ((editingPageId || null) === (pageId || null)) { $('#editorText').focus(); return; }
+      // Never silently drop edits when another page is opened from a shortcut or the palette
+      if (editorIsDirty()) {
+        confirmDiscardEdits('The changes to this page are not saved yet. Open another page and lose them?')
+          .then((ok) => { if (ok) openEditor(pageId); });
+        return;
+      }
+    }
     editingPageId = pageId || null;
     const page = pageId ? state.pages.find(p => p.id === pageId) : null;
     $('#editorTitle').value = page ? page.title : '';
     $('#editorIcon').value = page ? (page.icon || '📄') : '📄';
     $('#editorSection').value = page ? (page.section || '') : '';
     $('#editorText').value = page ? (page.content || '') : '# New Page\n\nStart writing markdown…\n';
-    $('#editorDelete').style.display = page ? 'block' : 'none';
-    // Show toolbar by default
-    $('#editorToolbar').classList.remove('hidden');
-    $('#editorOverlay').classList.add('open');
+    $('#editorDelete').style.display = page ? 'inline-flex' : 'none';
+    // The section field suggests the sections already in use
+    const used = [...new Set(state.pages.map(p => (p.section || '').trim()).filter(Boolean))];
+    $('#sectionList').innerHTML = used.map(s => `<option value="${escapeHtml(s)}"></option>`).join('');
+    hideToolbar(false);
+    setEditorPane('write');
+    if (!overlay.classList.contains('open')) overlay._trigger = document.activeElement;
+    overlay.classList.add('open');
     updateEditorPreview();
+    markEditorClean();
     // Use oninput to avoid stacking listeners
     $('#editorText').oninput = debounce(() => {
       updateEditorPreview();
@@ -2195,10 +2385,20 @@ const Lumen = (() => {
     }, 200);
     setTimeout(() => $('#editorTitle').focus(), 50);
   }
-  function closeEditor() {
-    $('#editorOverlay').classList.remove('open');
+  function closeEditor(force) {
+    // Without `force`, unsaved edits are confirmed first
+    if (!force && editorIsDirty()) { requestCloseEditor(); return; }
+    const overlay = $('#editorOverlay');
+    overlay.classList.remove('open', 'is-dirty');
     $('#pageLinkDropdown').classList.remove('open');
+    $('#aiMenu').classList.remove('open');
     editingPageId = null;
+    document.body.classList.remove('editor-show-preview');
+    restoreFocus(overlay);
+  }
+  async function requestCloseEditor() {
+    if (editorIsDirty() && !(await confirmDiscardEdits('The changes to this page are not saved yet. Close the editor and lose them?'))) return;
+    closeEditor(true);
   }
   function updateEditorPreview() {
     const text = $('#editorText').value;
@@ -2214,6 +2414,7 @@ const Lumen = (() => {
     if (preview.querySelector('.math-placeholder')) {
       ensureKatexLoaded().then(() => renderMathPlaceholders(preview));
     }
+    refreshEditorDirty();
   }
   function saveEditorPage() {
     const title = $('#editorTitle').value.trim() || 'Untitled';
@@ -2238,13 +2439,14 @@ const Lumen = (() => {
     if (isNew) go(editingPageId);              // navigate to the newly created page
     else if (state.currentPageId === editingPageId || !state.currentPageId) renderPage(editingPageId);
     toast('Page saved');
-    closeEditor();
+    markEditorClean();
+    closeEditor(true);
   }
-  function deleteEditorPage() {
+  async function deleteEditorPage() {
     if (!editingPageId) return;
     const pageIdToDelete = editingPageId;
-    closeEditor();
-    deletePage(pageIdToDelete);
+    closeEditor(true);
+    await deletePage(pageIdToDelete);
   }
 
   // -------- Formatting toolbar --------
@@ -2333,11 +2535,7 @@ const Lumen = (() => {
         });
       });
     }
-    // Position dropdown below the button
-    const rect = btn.getBoundingClientRect();
-    const overlayRect = $('#editorOverlay').getBoundingClientRect();
-    dropdown.style.top = (rect.bottom - overlayRect.top + 4) + 'px';
-    dropdown.style.left = (rect.left - overlayRect.left) + 'px';
+    placeEditorMenu(dropdown, btn);
     dropdown.classList.add('open');
   }
 
@@ -2570,6 +2768,7 @@ const Lumen = (() => {
   // -------- Grid view (organized by sections, with delete + edit on each card) --------
   function openGrid() {
     const container = $('#gridContainer');
+    const view = $('#gridView');
     // Group pages by section, preserving order
     const sections = {};
     const sectionOrder = [];
@@ -2587,9 +2786,10 @@ const Lumen = (() => {
       '<div class="grid-header-title">⊞ All Pages</div>' +
       '<div class="grid-header-stats">' + totalPages + ' pages · ' + sectionOrder.length + ' sections · ' +
       totalWords.toLocaleString() + ' words · ' + totalReading + ' min read</div>' +
-      '<button class="btn btn-primary" id="gridNewPageBtn">+ New page</button>' +
+      '<button type="button" class="btn btn-primary" id="gridNewPageBtn">+ New page</button>' +
       '</div>';
 
+    if (!state.pages.length) html += '<div class="grid-empty">No pages yet.</div>';
     sectionOrder.forEach(section => {
       const pages = sections[section];
       html += '<div class="grid-section">' +
@@ -2599,10 +2799,10 @@ const Lumen = (() => {
       pages.forEach(p => {
         const num = String(state.pages.indexOf(p) + 1).padStart(2, '0');
         const desc = (p.content || '').replace(/[#*`>\-\[\]]/g, '').split('\n').find(l => l.trim()) || 'No preview';
-        html += '<div class="grid-card" data-page="' + p.id + '">' +
+        html += '<div class="grid-card" role="link" tabindex="0" data-page="' + p.id + '" aria-label="Open ' + escapeHtml(p.title) + '">' +
           '<div class="grid-card-actions">' +
-            '<button class="grid-card-btn" data-action="edit" data-page="' + p.id + '" title="Edit">✎</button>' +
-            '<button class="grid-card-btn grid-card-delete" data-action="delete" data-page="' + p.id + '" title="Delete">✕</button>' +
+            '<button type="button" class="grid-card-btn" data-action="edit" data-page="' + p.id + '" title="Edit page" aria-label="Edit ' + escapeHtml(p.title) + '">✎</button>' +
+            '<button type="button" class="grid-card-btn grid-card-delete" data-action="delete" data-page="' + p.id + '" title="Delete page" aria-label="Delete ' + escapeHtml(p.title) + '">✕</button>' +
           '</div>' +
           '<div class="grid-card-num">' + (p.icon || '📄') + ' · ' + num + '</div>' +
           '<div class="grid-card-title">' + escapeHtml(p.title) + '</div>' +
@@ -2614,40 +2814,49 @@ const Lumen = (() => {
 
     container.innerHTML = html;
 
-    // Card click (navigate). Button clicks stop propagation.
+    // Card: click, Enter or Space opens the page. The buttons handle themselves.
+    const openCard = (card) => { closeGrid(); go(card.dataset.page); };
     $$('.grid-card').forEach(card => {
       card.addEventListener('click', (e) => {
-        if (e.target.closest('.grid-card-btn')) return; // button handled separately
-        $('#gridView').classList.remove('open');
-        go(card.dataset.page);
+        if (e.target.closest('.grid-card-btn')) return;
+        openCard(card);
+      });
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCard(card); }
       });
     });
-    // Edit buttons
     $$('.grid-card-btn[data-action="edit"]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        $('#gridView').classList.remove('open');
+        closeGrid();
         openEditor(btn.dataset.page);
       });
     });
-    // Delete buttons
     $$('.grid-card-btn[data-action="delete"]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (deletePage(btn.dataset.page)) {
-          // Refresh grid view if still open
-          if ($('#gridView').classList.contains('open')) openGrid();
-        }
+        deletePage(btn.dataset.page).then((deleted) => {
+          if (deleted && view.classList.contains('open')) openGrid(); // refresh the remaining cards
+        });
       });
     });
-    // New page button
     const newBtn = $('#gridNewPageBtn');
     if (newBtn) newBtn.addEventListener('click', () => {
-      $('#gridView').classList.remove('open');
+      closeGrid();
       openEditor();
     });
 
-    $('#gridView').classList.add('open');
+    if (!view.classList.contains('open')) view._trigger = document.activeElement;
+    view.classList.add('open');
+    // Keyboard users start on the first card
+    const firstCard = view.querySelector('.grid-card');
+    setTimeout(() => { if (firstCard && view.classList.contains('open')) firstCard.focus({ preventScroll: true }); }, 60);
+  }
+  function closeGrid() {
+    const view = $('#gridView');
+    if (!view.classList.contains('open')) return;
+    view.classList.remove('open');
+    restoreFocus(view);
   }
 
   // -------- Storage stats (shown in Settings → Data management) --------
@@ -2751,7 +2960,7 @@ const Lumen = (() => {
   async function checkForUpdates(interactive = true) {
     const cfg = state.settings.sync || {};
     if (!cfg.repo) {
-      if (interactive) { toast('Set up GitHub sync in Settings first', '⚙'); $('#settingsModal').classList.add('open'); }
+      if (interactive) { toast('Set up GitHub sync in Settings first', '⚙'); openModal('settingsModal'); }
       return;
     }
     const statusEl = $('#syncStatus');
@@ -2767,8 +2976,12 @@ const Lumen = (() => {
       } else {
         if (statusEl) statusEl.textContent = 'Update available — ' + (data.pages || []).length + ' pages on ' + (cfg.branch || 'main');
         if (interactive) {
-          if (confirm('An updated documentation is available on GitHub (' + ((data.pages || []).length) + ' pages).\n\nApply it now? Your current state is snapshotted first.')) {
-            applyRemoteDoc(data);
+          const apply = await uiConfirm({
+            title: 'Apply the updated documentation?',
+            message: `A newer version is available on GitHub (${(data.pages || []).length} pages). It replaces the current pages. Your current state is snapshotted first.`,
+            okLabel: 'Apply update',
+          });
+          if (apply) {            applyRemoteDoc(data);
             if (statusEl) statusEl.textContent = '✓ Updated ' + new Date().toLocaleTimeString();
             toast('Documentation updated from GitHub', '⬇');
           }
@@ -2806,13 +3019,7 @@ const Lumen = (() => {
     menu.querySelectorAll('.ai-action').forEach(item => {
       item.addEventListener('click', () => { menu.classList.remove('open'); runAiAction(item.dataset.ai); });
     });
-    const btn = $('#tbAI');
-    if (btn) {
-      const rect = btn.getBoundingClientRect();
-      const overlayRect = $('#editorOverlay').getBoundingClientRect();
-      menu.style.top = (rect.bottom - overlayRect.top + 4) + 'px';
-      menu.style.left = (rect.left - overlayRect.left) + 'px';
-    }
+    if ($('#tbAI')) placeEditorMenu(menu, $('#tbAI'));
     menu.classList.add('open');
   }
 
@@ -2822,7 +3029,7 @@ const Lumen = (() => {
     if (!action) return;
     if (!cfg.endpoint) {
       toast('Set an AI endpoint in Settings → AI first', '⚙');
-      $('#settingsModal').classList.add('open');
+      openModal('settingsModal');
       return;
     }
     const ta = $('#editorText');
@@ -2834,7 +3041,8 @@ const Lumen = (() => {
     const resultEl = $('#aiResult');
     $('#aiActionLabel').textContent = action.label;
     resultEl.value = '';
-    modal.classList.add('open');
+    $('#aiApply').disabled = true; // nothing to apply until a response arrives
+    openModal('aiModal');
 
     try {
       const r = await fetch(cfg.endpoint, {
@@ -2872,7 +3080,7 @@ const Lumen = (() => {
     ta.value = ta.value.substring(0, start) + resultEl.value + ta.value.substring(end);
     ta.focus();
     updateEditorPreview();
-    $('#aiModal').classList.remove('open');
+    closeModal('aiModal');
     toast('AI edit applied — Ctrl+S to save the page', '✨');
   }
 
@@ -2889,9 +3097,9 @@ const Lumen = (() => {
   const COMMANDS = [
     { id: 'save-file', icon: '💾', label: 'Save this file — download a working copy', hint: 'Ctrl+S', run: exportSingleHTML },
     { id: 'toggle-theme', icon: '🎨', label: 'Cycle theme', hint: 'T', run: cycleTheme },
-    { id: 'toggle-sidebar', icon: '☰', label: 'Toggle sidebar', hint: 'S', run: () => document.body.classList.toggle('sidebar-collapsed') },
-    { id: 'toggle-toc', icon: '📋', label: 'Toggle on-page TOC', hint: 'O', run: () => document.body.classList.toggle('toc-collapsed') },
-    { id: 'reading-mode', icon: '📖', label: 'Toggle reading mode', hint: 'R', run: () => document.body.classList.toggle('reading-mode') },
+    { id: 'toggle-sidebar', icon: '☰', label: 'Toggle sidebar', hint: 'S', run: () => toggleSidebar() },
+    { id: 'toggle-toc', icon: '📋', label: 'Toggle on-page outline', hint: 'O', run: () => document.body.classList.toggle('toc-collapsed') },
+    { id: 'reading-mode', icon: '📖', label: 'Toggle reading mode', hint: 'R', run: () => toggleReadingMode() },
     { id: 'viewer-mode', icon: '🔒', label: 'Toggle viewer mode (hide editing)', hint: 'V', run: toggleViewMode },
     { id: 'history', icon: '⏱', label: 'Version history (snapshots)', hint: 'H', run: openVersions },
     { id: 'new-page', icon: '✏️', label: 'New page (editor)', hint: 'E', editOnly: true, run: () => openEditor() },
@@ -2904,20 +3112,28 @@ const Lumen = (() => {
     { id: 'new-doc', icon: '✨', label: 'New document from scratch', hint: '', editOnly: true, run: openNewDocModal },
     { id: 'sync', icon: '⬇', label: 'Check for updates (GitHub sync)', hint: '', run: () => checkForUpdates(true) },
     { id: 'back', icon: '←', label: 'Back (history)', hint: 'Alt+←', run: goBack },
-    { id: 'settings', icon: '⚙️', label: 'Open settings', hint: '', run: () => $('#settingsModal').classList.add('open') },
+    { id: 'shortcuts', icon: '⌨', label: 'Keyboard shortcuts', hint: '?', run: openShortcuts },
+    { id: 'bookmark', icon: '★', label: 'Bookmark / unbookmark current page', hint: 'B', run: () => toggleBookmark(state.currentPageId) },
+    { id: 'settings', icon: '⚙️', label: 'Open settings', hint: '', run: () => { updateStorageStats(); openModal('settingsModal'); } },
     { id: 'prev', icon: '←', label: 'Previous page', hint: 'J', run: goPrev },
     { id: 'next', icon: '→', label: 'Next page', hint: 'K', run: goNext },
   ];
 
   let cmdActiveIndex = 0;
   function openCmd() {
-    $('#cmdOverlay').classList.add('open');
+    const el = $('#cmdOverlay');
+    if (!el.classList.contains('open')) el._trigger = document.activeElement;
+    el.classList.add('open');
     $('#cmdInput').value = '';
     cmdActiveIndex = 0;
     renderCmd('');
     setTimeout(() => $('#cmdInput').focus(), 50);
   }
-  function closeCmd() { $('#cmdOverlay').classList.remove('open'); }
+  function closeCmd() {
+    const el = $('#cmdOverlay');
+    el.classList.remove('open');
+    restoreFocus(el);
+  }
   function renderCmd(query) {
     const q = query.toLowerCase().trim();
     const results = $('#cmdResults');
@@ -2958,45 +3174,66 @@ const Lumen = (() => {
     });
   }
 
-  // Bind the dynamically rendered close button (renderSearch rebuilds the container)
-  function bindSearchClose() {
-    const btn = $('#closeSearchBtn');
-    if (btn) btn.addEventListener('click', () => {
-      $('#searchResults').classList.remove('open');
-      $('#searchInput').blur();
-    });
-  }
-
   // -------- Search UI --------
   let searchActiveIndex = 0;
-  const SEARCH_CLOSE_BTN = '<button class="dropdown-close" id="closeSearchBtn" aria-label="Close search">✕</button>';
+  function searchHeader(count) {
+    return '<div class="search-header">' +
+      '<span>' + (count === 0 ? 'No matching pages' : count + (count === 1 ? ' result' : ' results')) + '</span>' +
+      '<span class="search-hint"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>↵</kbd> open</span>' +
+      '<button type="button" class="dropdown-close" id="closeSearchBtn" aria-label="Close search" title="Close (Esc)">✕</button>' +
+      '</div>';
+  }
+  // The dropdown is positioned in pixels so it sits under the field, stays
+  // inside the window, and (on phones) opens below the whole top bar.
+  function positionSearchDropdown() {
+    const box = $('#searchResults');
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    const phone = isPhone();
+    const anchor = phone ? document.querySelector('.topbar') : $('#searchInput');
+    if (!anchor) return;
+    const r = anchor.getBoundingClientRect();
+    const width = phone ? Math.min(580, vw - 24) : Math.max(320, Math.min(580, r.width));
+    let left = phone ? (vw - width) / 2 : r.left + r.width / 2 - width / 2;
+    left = Math.max(12, Math.min(left, vw - width - 12));
+    const top = r.bottom + 6;
+    box.style.insetInlineStart = 'auto';
+    box.style.left = left + 'px';
+    box.style.top = top + 'px';
+    box.style.width = width + 'px';
+    box.style.maxHeight = Math.max(160, vh - top - 16) + 'px';
+  }
+  function bindSearchClose() {
+    const btn = $('#closeSearchBtn');
+    if (btn) btn.addEventListener('click', () => { closeSearch(); $('#searchInput').blur(); });
+  }
   function renderSearch(query) {
     const results = search(query);
     const container = $('#searchResults');
-    if (!query.trim()) { container.classList.remove('open'); return; }
-    if (!results.length) {
-      container.innerHTML = SEARCH_CLOSE_BTN + '<div class="cmd-empty">No pages found</div>';
-      bindSearchClose();
-      container.classList.add('open');
-      return;
-    }
+    if (!query.trim()) { closeSearch(); return; }
     searchActiveIndex = 0;
-    container.innerHTML = SEARCH_CLOSE_BTN + results.map((r, i) => {
-      const active = i === 0 ? ' active' : '';
-      const snippet = r.snippet ? r.snippet.slice(0, 120) + (r.snippet.length > 120 ? '…' : '') : '';
-      const re = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-      const titleHi = escapeHtml(r.title).replace(re, '<mark>$1</mark>');
-      const snipHi = escapeHtml(snippet).replace(re, '<mark>$1</mark>');
-      return `<div class="search-result${active}" data-idx="${i}" data-page="${r.pageId}">
-        <div class="search-result-title">${r.pageIcon} ${titleHi}</div>
-        <div class="search-result-snippet">${snipHi}</div>
-        <div class="search-result-path">${escapeHtml(r.pageTitle || '')} · ${r.type}</div>
-      </div>`;
-    }).join('');
+    if (!results.length) {
+      container.innerHTML = searchHeader(0) + '<div class="cmd-empty">No pages found</div>';
+    } else {
+      container.innerHTML = searchHeader(results.length) + results.map((r, i) => {
+        const active = i === 0 ? ' active' : '';
+        const snippet = r.snippet ? r.snippet.slice(0, 120) + (r.snippet.length > 120 ? '…' : '') : '';
+        const re = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+        const titleHi = escapeHtml(r.title).replace(re, '<mark>$1</mark>');
+        const snipHi = escapeHtml(snippet).replace(re, '<mark>$1</mark>');
+        return `<div class="search-result${active}" data-idx="${i}" data-page="${r.pageId}">
+          <div class="search-result-title">${r.pageIcon} ${titleHi}</div>
+          <div class="search-result-snippet">${snipHi}</div>
+          <div class="search-result-path">${escapeHtml(r.pageTitle || '')} · ${r.type}</div>
+        </div>`;
+      }).join('');
+    }
     bindSearchClose();
+    positionSearchDropdown();
     container.classList.add('open');
+    $('#searchInput').setAttribute('aria-expanded', 'true');
     $$('.search-result').forEach(el => {
-      el.addEventListener('click', () => { go(el.dataset.page); $('#searchInput').value = ''; container.classList.remove('open'); });
+      el.addEventListener('click', () => { go(el.dataset.page); $('#searchInput').value = ''; closeSearch(); });
       el.addEventListener('mouseenter', () => {
         searchActiveIndex = parseInt(el.dataset.idx);
         $$('.search-result').forEach(e => e.classList.remove('active'));
@@ -3018,23 +3255,259 @@ const Lumen = (() => {
   function toast(msg, icon = '✓') {
     const t = document.createElement('div');
     t.className = 'toast';
-    t.innerHTML = `<span class="toast-icon">${icon}</span><span>${msg}</span>`;
+    t.innerHTML = `<span class="toast-icon" aria-hidden="true">${icon}</span><span>${msg}</span>`;
+    // Longer messages stay longer (3–7 s), then fade out
+    const hold = Math.min(7000, Math.max(3000, 2200 + 34 * String(msg).length));
+    t.style.animation = `toastIn 0.3s var(--ease), toastOut 0.3s var(--ease) ${hold - 300}ms forwards`;
     $('#toastContainer').appendChild(t);
-    setTimeout(() => t.remove(), 3000);
+    setTimeout(() => t.remove(), hold);
   }
 
   // -------- Image zoom --------
   function zoomImage(src) {
+    const z = $('#zoomOverlay');
+    if (!z.classList.contains('open')) z._trigger = document.activeElement;
     $('#zoomImg').src = src;
-    $('#zoomOverlay').classList.add('open');
+    z.classList.add('open');
+    setTimeout(() => $('#zoomClose').focus({ preventScroll: true }), 50);
+  }
+  function closeZoom() {
+    const z = $('#zoomOverlay');
+    if (!z.classList.contains('open')) return;
+    z.classList.remove('open');
+    restoreFocus(z);
+  }
+
+  // -------- Dialog helpers (focus moves in with the dialog, back out on close) --------
+  function visibleFocusable(el) {
+    return Array.from(el.querySelectorAll('button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])'))
+      .find(n => !n.disabled && n.getClientRects().length > 0);
+  }
+  function openModal(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (!el.classList.contains('open')) el._trigger = document.activeElement;
+    el.classList.add('open');
+    const target = el.querySelector('[data-autofocus]') || visibleFocusable(el);
+    setTimeout(() => {
+      if (el.classList.contains('open') && target && el.contains(target)) target.focus({ preventScroll: true });
+    }, 60);
+  }
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    if (!el || !el.classList.contains('open')) return;
+    el.classList.remove('open');
+    restoreFocus(el);
+  }
+  function restoreFocus(el) {
+    const t = el._trigger;
+    el._trigger = null;
+    // Skip elements that are hidden now (e.g. a toolbar button hidden at this width)
+    if (t && t !== document.body && document.contains(t) && typeof t.focus === 'function' && t.getClientRects().length) {
+      t.focus({ preventScroll: true });
+    }
+  }
+
+  // -------- In-app confirmation dialog --------
+  // Replaces window.confirm(), which is blocked in sandboxed previews and
+  // iframes (the action then silently did nothing).
+  let confirmResolve = null;
+  function uiConfirm({ title, message, okLabel = 'Confirm', cancelLabel = 'Cancel', danger = false }) {
+    const modal = $('#confirmModal');
+    // Only one question at a time — an older one counts as cancelled
+    if (confirmResolve) settleConfirm(false);
+    return new Promise((resolve) => {
+      confirmResolve = resolve;
+      $('#confirmTitle').textContent = title;
+      $('#confirmMessage').textContent = message;
+      const ok = $('#confirmOk');
+      ok.textContent = okLabel;
+      ok.classList.toggle('btn-danger', !!danger);
+      ok.classList.toggle('btn-primary', !danger);
+      $('#confirmCancel').textContent = cancelLabel;
+      if (!modal.classList.contains('open')) modal._trigger = document.activeElement;
+      modal.classList.add('open');
+      // Focus the safe answer, so pressing Enter alone never confirms a destructive action
+      setTimeout(() => $('#confirmCancel').focus({ preventScroll: true }), 50);
+    });
+  }
+  function settleConfirm(answer) {
+    const modal = $('#confirmModal');
+    if (!modal.classList.contains('open')) return;
+    modal.classList.remove('open');
+    restoreFocus(modal);
+    const resolve = confirmResolve;
+    confirmResolve = null;
+    if (resolve) resolve(!!answer);
+  }
+
+  // -------- Top bar overflow menu --------
+  // Lists the top-bar actions whose buttons are hidden at the current width
+  const MORE_ITEMS = [
+    { target: 'openGrid', icon: '⊞', label: 'Outline of all pages', meta: 'G' },
+    { target: 'toggleViewMode', icon: '🔒', label: 'Viewer mode', meta: 'V' },
+    { target: 'toggleTheme', icon: '🎨', label: 'Switch theme', meta: 'T' },
+    { target: 'exportBtn', icon: '⬇', label: 'Export…' },
+    { target: 'importBtn', icon: '⬆', label: 'Import markdown files', editOnly: true },
+    { target: 'openSettings', icon: '⚙', label: 'Settings' },
+  ];
+  function moreMenuItems() {
+    const list = MORE_ITEMS.filter(it => !(it.editOnly && state.settings.viewMode));
+    const hidden = (it) => !document.getElementById(it.target).getClientRects().length;
+    const nav = list.slice(0, 3).filter(hidden);
+    const rest = list.slice(3).filter(hidden);
+    return nav.length && rest.length ? [...nav, { sep: true }, ...rest] : [...nav, ...rest];
+  }
+  function toggleMoreMenu(force) {
+    const menu = $('#moreMenu');
+    const btn = $('#moreBtn');
+    const open = force === undefined ? !menu.classList.contains('open') : force;
+    if (open) {
+      const items = moreMenuItems();
+      menu.innerHTML = items.map(it => {
+        if (it.sep) return '<div class="more-menu-sep" role="separator"></div>';
+        const meta = it.target === 'toggleViewMode' && state.settings.viewMode ? 'On' : it.meta;
+        return `<button type="button" class="more-menu-item" role="menuitem" data-target="${it.target}">
+          <span class="mm-icon" aria-hidden="true">${it.icon}</span><span>${it.label}</span>
+          ${meta ? `<span class="mm-meta">${meta}</span>` : ''}
+        </button>`;
+      }).join('');
+      if (!items.length) return;
+      menu.querySelectorAll('.more-menu-item').forEach(b => b.addEventListener('click', () => {
+        toggleMoreMenu(false);
+        document.getElementById(b.dataset.target).click();
+      }));
+      menu.classList.add('open');
+      btn.setAttribute('aria-expanded', 'true');
+    } else {
+      menu.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  // -------- Sidebar drawer (phones) --------
+  const isPhone = () => window.innerWidth <= 700;
+  const drawerOpen = () => isPhone() && !document.body.classList.contains('sidebar-collapsed');
+  function toggleSidebar(forceOpen) {
+    const collapsed = document.body.classList.toggle('sidebar-collapsed', forceOpen === undefined ? undefined : !forceOpen);
+    syncSidebarBtn();
+    return !collapsed;
+  }
+  function syncSidebarBtn() {
+    const btn = $('#toggleSidebar');
+    if (btn) btn.setAttribute('aria-expanded', String(!document.body.classList.contains('sidebar-collapsed')));
+  }
+  let wasPhone = window.innerWidth <= 700;
+  function onWindowResize() {
+    const phone = isPhone();
+    // Entering the phone layout closes the drawer instead of leaving it over the page
+    if (phone && !wasPhone) toggleSidebar(false);
+    wasPhone = phone;
+    if ($('#searchResults').classList.contains('open')) positionSearchDropdown();
+    toggleMoreMenu(false);
+  }
+
+  // -------- Reading mode / search --------
+  function toggleReadingMode(forceOn) {
+    const on = document.body.classList.toggle('reading-mode', forceOn);
+    toast(on ? 'Reading mode — press R or Esc to exit' : 'Reading mode off', '📖');
+    return on;
+  }
+  function openSearch() {
+    const input = $('#searchInput');
+    if (input.getClientRects().length) { input.focus(); input.select(); }
+    else openCmd(); // phones have no search field — the palette searches pages too
+  }
+  function closeSearch() {
+    $('#searchResults').classList.remove('open');
+    $('#searchInput').setAttribute('aria-expanded', 'false');
+  }
+
+  // -------- Shortcut help (the "?" key) --------
+  const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform || '');
+  const MOD = isMac ? '⌘' : 'Ctrl';
+  const SHORTCUT_GROUPS = [
+    { title: 'Navigate', rows: [
+      { keys: ['J'], label: 'Previous page' },
+      { keys: ['K'], label: 'Next page' },
+      { keys: ['Alt', '←'], label: 'Back in history' },
+      { keys: ['G'], label: 'Outline of all pages' },
+      { keys: ['S'], label: 'Toggle sidebar' },
+      { keys: ['O'], label: 'Toggle on-page outline' },
+    ] },
+    { title: 'Find & run', rows: [
+      { keys: [MOD, 'K'], label: 'Command palette' },
+      { keys: ['/'], label: 'Focus the search field' },
+      { keys: ['B'], label: 'Bookmark the current page' },
+    ] },
+    { title: 'View', rows: [
+      { keys: ['T'], label: 'Switch theme' },
+      { keys: ['R'], label: 'Reading mode' },
+      { keys: ['V'], label: 'Viewer mode (hide editing)' },
+      { keys: ['P'], label: 'Print / save as PDF' },
+    ] },
+    { title: 'Edit', rows: [
+      { keys: ['E'], label: 'New page' },
+      { keys: [MOD, 'S'], label: 'Save the page (inside the editor)' },
+      { keys: [MOD, 'B'], label: 'Bold' },
+      { keys: [MOD, 'I'], label: 'Italic' },
+      { keys: [MOD, 'K'], label: 'Link to a page (inside the editor)' },
+      { keys: ['H'], label: 'Version history' },
+    ] },
+    { title: 'General', rows: [
+      { keys: [MOD, 'S'], label: 'Save a copy of the whole file (outside the editor)' },
+      { keys: ['Esc'], label: 'Close the top dialog, menu or panel' },
+      { keys: ['↑', '↓'], label: 'Scroll the page' },
+      { keys: ['?'], label: 'This list' },
+    ] },
+  ];
+  function renderShortcuts() {
+    $('#shortcutsBody').innerHTML = '<div class="shortcuts-grid">' + SHORTCUT_GROUPS.map(g => `
+      <section class="shortcuts-group">
+        <div class="shortcuts-group-title">${g.title}</div>
+        ${g.rows.map(r => `<div class="shortcut-row"><span>${r.label}</span><span class="shortcut-keys">${r.keys.map(k => `<kbd>${escapeHtml(k)}</kbd>`).join('')}</span></div>`).join('')}
+      </section>`).join('') + '</div>'
+      + '<p class="setting-hint">Single-key shortcuts are paused while you type in a field or while a dialog is open. Press Esc to close it.</p>';
+  }
+  function openShortcuts() {
+    renderShortcuts();
+    openModal('shortcutsModal');
   }
 
   // -------- Keyboard shortcuts --------
+  // True while a dialog, the outline, the editor or the image zoom is open.
+  // Single-key shortcuts are suspended then, so keys like E, P or R cannot
+  // fire behind an open dialog.
+  function overlayOpen() {
+    return !!document.querySelector('.modal-overlay.open, .cmd-overlay.open, .grid-view.open, .editor-overlay.open, .zoom-overlay.open, .more-menu.open');
+  }
+  // Close only the topmost layer; returns false when nothing was open
+  function closeTopOverlay() {
+    if ($('#confirmModal').classList.contains('open')) { settleConfirm(false); return true; }
+    if ($('#moreMenu').classList.contains('open')) { toggleMoreMenu(false); return true; }
+    const editor = $('#editorOverlay');
+    if (editor.classList.contains('open') && ($('#aiMenu').classList.contains('open') || $('#pageLinkDropdown').classList.contains('open'))) {
+      $('#aiMenu').classList.remove('open');
+      $('#pageLinkDropdown').classList.remove('open');
+      return true;
+    }
+    if ($('#zoomOverlay').classList.contains('open')) { closeZoom(); return true; }
+    const modal = document.querySelector('.modal-overlay.open');
+    if (modal) { closeModal(modal.id); return true; }
+    if ($('#cmdOverlay').classList.contains('open')) { closeCmd(); return true; }
+    if ($('#searchResults').classList.contains('open')) { closeSearch(); return true; }
+    if ($('#gridView').classList.contains('open')) { closeGrid(); return true; }
+    if (editor.classList.contains('open')) { requestCloseEditor(); return true; }
+    if (drawerOpen()) { toggleSidebar(false); return true; }
+    if (document.body.classList.contains('reading-mode')) { toggleReadingMode(false); return true; }
+    return false;
+  }
   function handleKeydown(e) {
-    // Cmd/Ctrl+K — command palette
+    if (e.isComposing) return; // an IME composition is in progress
+    // Cmd/Ctrl+K — command palette (toggles)
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
-      openCmd();
+      if ($('#cmdOverlay').classList.contains('open')) closeCmd(); else openCmd();
       return;
     }
     // Cmd/Ctrl+S — SAVE. Inside the editor: save the page. Anywhere else:
@@ -3047,45 +3520,41 @@ const Lumen = (() => {
       else exportSingleHTML();
       return;
     }
-    // In input — only Esc
-    const inInput = ['INPUT', 'TEXTAREA'].includes(e.target.tagName);
-    if (inInput) {
-      if (e.key === 'Escape') {
-        e.target.blur();
-        if ($('#cmdOverlay').classList.contains('open')) closeCmd();
-        if ($('#searchResults').classList.contains('open')) $('#searchResults').classList.remove('open');
-      }
-      return;
-    }
-    // Escape closes overlays
+    // Escape always closes the topmost layer, wherever the focus is
     if (e.key === 'Escape') {
-      $$('.modal-overlay, .cmd-overlay, .grid-view, .editor-overlay, .zoom-overlay').forEach(el => el.classList.remove('open'));
+      if (closeTopOverlay()) e.preventDefault();
       return;
     }
-    // Alt+← / Alt+→ — back / forward in local history
+    // Inside a text field nothing else fires
+    const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable;
+    if (inInput) return;
+    // Single-key shortcuts wait until every dialog, menu and the editor are closed
+    if (overlayOpen()) return;
+    // Alt+← — back in local history
     if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); goBack(); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     // Use toLowerCase so Caps Lock and Shift don't break shortcuts
     const key = e.key.toLowerCase();
-    // ? — help (shift+/ on most keyboards)
-    if (e.key === '?') { e.preventDefault(); openCmd(); $('#cmdInput').value = ''; renderCmd(''); return; }
+    // ? — keyboard shortcuts (shift+/ on most keyboards)
+    if (e.key === '?') { e.preventDefault(); openShortcuts(); return; }
     // / — focus search
-    if (key === '/') { e.preventDefault(); $('#searchInput').focus(); return; }
+    if (key === '/') { e.preventDefault(); openSearch(); return; }
     // j/k — prev/next
     if (key === 'j') { e.preventDefault(); goPrev(); return; }
     if (key === 'k') { e.preventDefault(); goNext(); return; }
     // t — theme
     if (key === 't') { e.preventDefault(); cycleTheme(); return; }
     // s — sidebar
-    if (key === 's') { e.preventDefault(); document.body.classList.toggle('sidebar-collapsed'); return; }
-    // o — toc
+    if (key === 's') { e.preventDefault(); toggleSidebar(); return; }
+    // o — on-page outline
     if (key === 'o') { e.preventDefault(); document.body.classList.toggle('toc-collapsed'); return; }
     // r — reading mode
-    if (key === 'r') { e.preventDefault(); document.body.classList.toggle('reading-mode'); toast(document.body.classList.contains('reading-mode') ? 'Reading mode on' : 'Reading mode off'); return; }
+    if (key === 'r') { e.preventDefault(); toggleReadingMode(); return; }
     // v — viewer mode (hide editing for read-only audiences)
     if (key === 'v') { e.preventDefault(); toggleViewMode(); return; }
     // h — version history
     if (key === 'h') { e.preventDefault(); openVersions(); return; }
-    // g — grid
+    // g — outline of all pages
     if (key === 'g') { e.preventDefault(); openGrid(); return; }
     // e — editor (blocked in viewer mode)
     if (key === 'e') { e.preventDefault(); openEditor(); return; }
@@ -3142,16 +3611,17 @@ const Lumen = (() => {
     }
 
     // Bind events
-    $('#toggleSidebar').addEventListener('click', () => document.body.classList.toggle('sidebar-collapsed'));
+    $('#toggleSidebar').addEventListener('click', () => toggleSidebar());
+    syncSidebarBtn();
     $('#toggleTheme').addEventListener('click', cycleTheme);
-    $('#openSettings').addEventListener('click', () => { updateStorageStats(); $('#settingsModal').classList.add('open'); });
-    $('#closeSettings').addEventListener('click', () => $('#settingsModal').classList.remove('open'));
-    $('#settingsModal').addEventListener('click', (e) => { if (e.target.id === 'settingsModal') $('#settingsModal').classList.remove('open'); });
+    $('#openSettings').addEventListener('click', () => { updateStorageStats(); openModal('settingsModal'); });
+    $('#closeSettings').addEventListener('click', () => closeModal('settingsModal'));
+    $('#settingsModal').addEventListener('click', (e) => { if (e.target.id === 'settingsModal') closeModal('settingsModal'); });
     $('#openGrid').addEventListener('click', openGrid);
-    $('#closeGrid').addEventListener('click', () => $('#gridView').classList.remove('open'));
-    $('#gridView').addEventListener('click', (e) => { if (e.target.id === 'gridView') $('#gridView').classList.remove('open'); });
+    $('#closeGrid').addEventListener('click', closeGrid);
+    $('#gridView').addEventListener('click', (e) => { if (e.target.id === 'gridView') closeGrid(); });
     $('#openEditor').addEventListener('click', () => openEditor());
-    $('#closeEditor').addEventListener('click', closeEditor);
+    $('#closeEditor').addEventListener('click', requestCloseEditor);
     $('#editorSave').addEventListener('click', saveEditorPage);
     $('#editorDelete').addEventListener('click', deleteEditorPage);
     // Formatting toolbar buttons
@@ -3165,10 +3635,9 @@ const Lumen = (() => {
         $('#pageLinkDropdown').classList.remove('open');
       }
     });
-    // Hide toolbar toggle
-    $('#tbHideToolbar').addEventListener('click', () => {
-      $('#editorToolbar').classList.toggle('hidden');
-    });
+    // Hide / show the formatting toolbar
+    $('#tbHideToolbar').addEventListener('click', () => hideToolbar(true));
+    $('#tbShowToolbar').addEventListener('click', () => hideToolbar(false));
     // Upload button
     $('#tbUpload').addEventListener('click', () => {
       // Create a temporary file input
@@ -3211,9 +3680,10 @@ const Lumen = (() => {
     editorText.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey) {
         const key = e.key.toLowerCase();
-        if (key === 'b') { e.preventDefault(); applyFormat('bold'); }
-        else if (key === 'i') { e.preventDefault(); applyFormat('italic'); }
-        else if (key === 'k') { e.preventDefault(); togglePageLinkDropdown(); }
+        // stopPropagation keeps Ctrl+K from also opening the command palette
+        if (key === 'b') { e.preventDefault(); e.stopPropagation(); applyFormat('bold'); }
+        else if (key === 'i') { e.preventDefault(); e.stopPropagation(); applyFormat('italic'); }
+        else if (key === 'k') { e.preventDefault(); e.stopPropagation(); togglePageLinkDropdown(); }
       }
     });
     // AI menu (editor toolbar)
@@ -3228,27 +3698,35 @@ const Lumen = (() => {
     const aiApply = $('#aiApply');
     if (aiApply) aiApply.addEventListener('click', applyAiResult);
     const aiClose = $('#closeAiModal');
-    if (aiClose) aiClose.addEventListener('click', () => $('#aiModal').classList.remove('open'));
+    if (aiClose) aiClose.addEventListener('click', () => closeModal('aiModal'));
     const aiModalEl = $('#aiModal');
-    if (aiModalEl) aiModalEl.addEventListener('click', (e) => { if (e.target.id === 'aiModal') aiModalEl.classList.remove('open'); });
-    // Export menu + single HTML button + Save button
-    $('#exportBtn').addEventListener('click', () => $('#exportModal').classList.add('open'));
-    $('#exportHtmlBtn').addEventListener('click', exportSingleHTML);
+    if (aiModalEl) aiModalEl.addEventListener('click', (e) => { if (e.target.id === 'aiModal') closeModal('aiModal'); });
+    // Export menu + Save button (the Save button exports the standalone HTML)
+    $('#exportBtn').addEventListener('click', () => openModal('exportModal'));
     const saveFileBtn = $('#saveFileBtn');
     if (saveFileBtn) saveFileBtn.addEventListener('click', exportSingleHTML);
-    $('#closeExport').addEventListener('click', () => $('#exportModal').classList.remove('open'));
-    $('#exportModal').addEventListener('click', (e) => { if (e.target.id === 'exportModal') $('#exportModal').classList.remove('open'); });
-    $('#exportOptionHtml').addEventListener('click', () => { $('#exportModal').classList.remove('open'); exportSingleHTML(); });
-    $('#exportOptionMd').addEventListener('click', () => { $('#exportModal').classList.remove('open'); exportMarkdown(); });
-    $('#exportOptionJson').addEventListener('click', () => { $('#exportModal').classList.remove('open'); exportJSON(); });
-    $('#exportOptionPrint').addEventListener('click', () => { $('#exportModal').classList.remove('open'); window.print(); });
+    $('#closeExport').addEventListener('click', () => closeModal('exportModal'));
+    $('#exportModal').addEventListener('click', (e) => { if (e.target.id === 'exportModal') closeModal('exportModal'); });
+    $('#exportOptionHtml').addEventListener('click', () => { closeModal('exportModal'); exportSingleHTML(); });
+    $('#exportOptionMd').addEventListener('click', () => { closeModal('exportModal'); exportMarkdown(); });
+    $('#exportOptionJson').addEventListener('click', () => { closeModal('exportModal'); exportJSON(); });
+    $('#exportOptionPrint').addEventListener('click', () => { closeModal('exportModal'); window.print(); });
+    // Export options are divs — make them usable from the keyboard as well
+    $$('.export-option').forEach(opt => {
+      opt.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opt.click(); } });
+    });
     // New document modal
-    $('#newDocBtn').addEventListener('click', () => { $('#settingsModal').classList.remove('open'); openNewDocModal(); });
-    $('#closeNewDoc').addEventListener('click', () => $('#newDocModal').classList.remove('open'));
-    $('#cancelNewDoc').addEventListener('click', () => $('#newDocModal').classList.remove('open'));
-    $('#newDocModal').addEventListener('click', (e) => { if (e.target.id === 'newDocModal') $('#newDocModal').classList.remove('open'); });
+    $('#newDocBtn').addEventListener('click', () => { closeModal('settingsModal'); openNewDocModal(); });
+    $('#closeNewDoc').addEventListener('click', () => closeModal('newDocModal'));
+    $('#cancelNewDoc').addEventListener('click', () => closeModal('newDocModal'));
+    $('#newDocModal').addEventListener('click', (e) => { if (e.target.id === 'newDocModal') closeModal('newDocModal'); });
     $('#confirmNewDoc').addEventListener('click', confirmNewDoc);
-    $('#exportMenuBtn').addEventListener('click', () => { $('#settingsModal').classList.remove('open'); $('#exportModal').classList.add('open'); });
+    $('#exportMenuBtn').addEventListener('click', () => { closeModal('settingsModal'); openModal('exportModal'); });
+    // Enter in any field of the new-document form confirms
+    ['#newDocName', '#newDocDesc', '#newDocVersion', '#newDocIcon'].forEach(sel => {
+      const el = $(sel);
+      if (el) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); confirmNewDoc(); } });
+    });
     // Doc metadata inputs (live update)
     $('#docName').addEventListener('input', (e) => setDocField('name', e.target.value));
     $('#docDesc').addEventListener('input', (e) => setDocField('description', e.target.value));
@@ -3290,12 +3768,18 @@ const Lumen = (() => {
         }
       } catch (err) { toast('Invalid JSON file', '⚠'); }
     });
-    $('#resetBtn').addEventListener('click', () => {
-      if (!confirm('Reset to default documentation? This will erase your custom pages, bookmarks, and document metadata. A snapshot is taken first.')) return;
+    $('#resetBtn').addEventListener('click', async () => {
+      const ok = await uiConfirm({
+        title: 'Reset to the default documentation?',
+        message: 'This erases your custom pages, bookmarks, and document metadata. A snapshot is taken first, so you can restore them from Version history.',
+        okLabel: 'Reset',
+        danger: true,
+      });
+      if (!ok) return;
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.2', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.2.1', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -3317,11 +3801,11 @@ const Lumen = (() => {
 
     // Version history modal
     const closeVersions = $('#closeVersions');
-    if (closeVersions) closeVersions.addEventListener('click', () => $('#versionsModal').classList.remove('open'));
+    if (closeVersions) closeVersions.addEventListener('click', () => closeModal('versionsModal'));
     const versionsModalEl = $('#versionsModal');
-    if (versionsModalEl) versionsModalEl.addEventListener('click', (e) => { if (e.target.id === 'versionsModal') versionsModalEl.classList.remove('open'); });
+    if (versionsModalEl) versionsModalEl.addEventListener('click', (e) => { if (e.target.id === 'versionsModal') closeModal('versionsModal'); });
     const versionsOpenBtn = $('#versionsOpenBtn');
-    if (versionsOpenBtn) versionsOpenBtn.addEventListener('click', () => { $('#settingsModal').classList.remove('open'); openVersions(); });
+    if (versionsOpenBtn) versionsOpenBtn.addEventListener('click', () => { closeModal('settingsModal'); openVersions(); });
     const versionsSnapBtn = $('#versionsSnapBtn');
     if (versionsSnapBtn) versionsSnapBtn.addEventListener('click', () => { snapshot('Manual snapshot'); openVersions(); toast('Snapshot created', '⏱'); });
     const versionsHistoryBtn = $('#versionsHistoryBtn');
@@ -3411,11 +3895,13 @@ const Lumen = (() => {
       const results = $$('.search-result');
       if (e.key === 'ArrowDown') { e.preventDefault(); searchActiveIndex = Math.min(searchActiveIndex + 1, results.length - 1); updateSearchActive(); }
       if (e.key === 'ArrowUp') { e.preventDefault(); searchActiveIndex = Math.max(searchActiveIndex - 1, 0); updateSearchActive(); }
-      if (e.key === 'Enter') { e.preventDefault(); if (results[searchActiveIndex]) { go(results[searchActiveIndex].dataset.page); $('#searchInput').value = ''; $('#searchResults').classList.remove('open'); } }
+      if (e.key === 'Enter') { e.preventDefault(); if (results[searchActiveIndex]) { go(results[searchActiveIndex].dataset.page); $('#searchInput').value = ''; closeSearch(); } }
     });
     document.addEventListener('click', (e) => {
-      if (!e.target.closest('.search-wrap') && !e.target.closest('.search-results')) $('#searchResults').classList.remove('open');
+      if (!e.target.closest('.search-wrap') && !e.target.closest('.search-results')) closeSearch();
     });
+    $('#openSearchBtn').addEventListener('click', openSearch);
+    window.addEventListener('resize', debounce(onWindowResize, 150));
 
     // Command palette
     $('#cmdInput').addEventListener('input', (e) => { cmdActiveIndex = 0; renderCmd(e.target.value); });
@@ -3431,9 +3917,9 @@ const Lumen = (() => {
     if (closeCmdBtn) closeCmdBtn.addEventListener('click', closeCmd);
 
     // Image zoom close
-    $('#zoomOverlay').addEventListener('click', () => $('#zoomOverlay').classList.remove('open'));
+    $('#zoomOverlay').addEventListener('click', closeZoom);
     const zoomCloseBtn = $('#zoomClose');
-    if (zoomCloseBtn) zoomCloseBtn.addEventListener('click', (e) => { e.stopPropagation(); $('#zoomOverlay').classList.remove('open'); });
+    if (zoomCloseBtn) zoomCloseBtn.addEventListener('click', (e) => { e.stopPropagation(); closeZoom(); });
 
     // Back to top
     $('#content').addEventListener('scroll', debounce(() => {
@@ -3453,6 +3939,7 @@ const Lumen = (() => {
       const [pageId, anchor] = hash.split(',');
       if (pageId && state.pages.find(p => p.id === pageId)) {
         if (pageId !== state.currentPageId) go(pageId, anchor);
+        else if (anchor) scrollToAnchor(decodeURIComponent(anchor)); // heading link on the current page
       }
     });
 
@@ -3462,6 +3949,44 @@ const Lumen = (() => {
       e.preventDefault();
       if (e.dataTransfer.files.length) handleFileImport(e.dataTransfer.files);
     });
+
+    // v1.2.1 — top bar overflow menu, drawer scrim, dialogs, editor state
+    $('#moreBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleMoreMenu(); });
+    document.addEventListener('click', (e) => {
+      const menu = $('#moreMenu');
+      if (menu.classList.contains('open') && !e.target.closest('#moreMenu') && !e.target.closest('#moreBtn')) toggleMoreMenu(false);
+    });
+    $('#sidebarScrim').addEventListener('click', () => toggleSidebar(false));
+    $('#openShortcutsBtn').addEventListener('click', openShortcuts);
+    $('#hintBtn').addEventListener('click', openShortcuts);
+    $('#closeShortcuts').addEventListener('click', () => closeModal('shortcutsModal'));
+    $('#shortcutsModal').addEventListener('click', (e) => { if (e.target.id === 'shortcutsModal') closeModal('shortcutsModal'); });
+    $('#confirmOk').addEventListener('click', () => settleConfirm(true));
+    $('#confirmCancel').addEventListener('click', () => settleConfirm(false));
+    $('#confirmX').addEventListener('click', () => settleConfirm(false));
+    $('#confirmModal').addEventListener('click', (e) => { if (e.target.id === 'confirmModal') settleConfirm(false); });
+    $('#exitReadingMode').addEventListener('click', () => toggleReadingMode(false));
+    $$('.mode-btn').forEach(b => b.addEventListener('click', () => setEditorPane(b.dataset.pane)));
+    // Unsaved-change indicator for every editor field
+    ['editorTitle', 'editorIcon', 'editorSection'].forEach(id => document.getElementById(id).addEventListener('input', refreshEditorDirty));
+    editorText.addEventListener('input', refreshEditorDirty);
+    // Enter in the title moves on to the text instead of submitting nothing
+    $('#editorTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); editorText.focus(); } });
+    // Leaving the page with unsaved edits asks first
+    window.addEventListener('beforeunload', (e) => {
+      if (editorIsDirty()) { e.preventDefault(); e.returnValue = ''; }
+    });
+    // Keep Tab inside the topmost dialog while one is open
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const confirmEl = $('#confirmModal');
+      const top = confirmEl.classList.contains('open') ? confirmEl
+        : document.querySelector('.modal-overlay.open, .cmd-overlay.open, .zoom-overlay.open, .grid-view.open, .editor-overlay.open');
+      if (!top || top.contains(document.activeElement)) return;
+      const first = visibleFocusable(top);
+      if (first) { e.preventDefault(); first.focus({ preventScroll: true }); }
+    });
+    $('#searchKbd').textContent = isMac ? '⌘K' : 'Ctrl K';
 
     // Start
     const initialHash = window.location.hash.slice(1);
@@ -3502,6 +4027,11 @@ const Lumen = (() => {
     openGrid,
     openNewDocModal,
     openVersions,
+    openShortcuts,
+    toggleSidebar,
+    toggleReadingMode,
+    openSearch,
+    uiConfirm,
     exportMarkdown,
     exportSingleHTML,
     exportJSON,

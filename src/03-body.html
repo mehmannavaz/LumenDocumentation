@@ -12,6 +12,8 @@
       document.documentElement.setAttribute('dir', dir);
       document.documentElement.style.setProperty('--base-font-size', font + 'px');
       if (s.density === 'compact') document.documentElement.style.setProperty('--density-pad', '0.7em');
+      // On phones the sidebar is a drawer — start with it closed so the page is readable
+      if (window.innerWidth <= 700) document.body.classList.add('sidebar-collapsed');
     } catch(e) {}
   })();
 </script>
@@ -22,100 +24,114 @@
   <div class="orb orb-2"></div>
 </div>
 
-<div id="loading">
-  <div class="loader-ring"></div>
+<div id="loading" role="status" aria-live="polite">
+  <div class="loader-ring" aria-hidden="true"></div>
   <div class="loading-text">Initializing Lumen</div>
   <div class="loader-brand">LUMEN · DOCUMENTATION ENGINE</div>
 </div>
 
 <div class="app">
   <!-- TOPBAR -->
-  <header class="topbar">
-    <button class="icon-btn" id="toggleSidebar" title="Toggle sidebar [S]" aria-label="Toggle sidebar">
+  <header class="topbar" role="banner">
+    <button class="icon-btn" id="toggleSidebar" type="button" title="Toggle sidebar (S)" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
     </button>
-    <div class="brand">
+    <a class="brand" id="brandHome" href="#" title="Go to the first page">
       <span class="brand-dot"></span>
       <span class="brand-text">Lumen</span>
-      <span class="brand-version">v1.0</span>
-    </div>
+      <span class="brand-version">v1.2.1</span>
+    </a>
     <div class="search-wrap">
-      <input type="text" class="search-input" id="searchInput" placeholder="Search pages, headings, code…" autocomplete="off">
-      <span class="search-kbd">⌘K</span>
+      <input type="text" class="search-input" id="searchInput" placeholder="Search pages…" autocomplete="off" aria-label="Search pages" role="combobox" aria-expanded="false" aria-controls="searchResults" aria-autocomplete="list">
+      <span class="search-kbd" id="searchKbd">⌘K</span>
     </div>
     <div class="topbar-actions">
-      <button class="icon-btn" id="saveFileBtn" title="Save this file — download a fresh working copy [Ctrl+S]" aria-label="Save this file">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-      </button>
-      <button class="icon-btn" id="toggleViewMode" title="Toggle viewer mode (hide editing UI) [V]" aria-label="Viewer mode">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-      </button>
-      <button class="icon-btn" id="openGrid" title="Outline [G]" aria-label="Outline">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
-      </button>
-      <button class="icon-btn" id="openEditor" title="New page [E]" aria-label="New page">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-      </button>
-      <button class="icon-btn" id="exportBtn" title="Export menu" aria-label="Export">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      </button>
-      <button class="icon-btn" id="exportHtmlBtn" title="Export as single HTML" aria-label="Export HTML">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-      </button>
-      <button class="icon-btn" id="importBtn" title="Import .md files" aria-label="Import">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-      </button>
-      <button class="icon-btn" id="openSettings" title="Settings" aria-label="Settings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      </button>
-      <button class="icon-btn" id="toggleTheme" title="Cycle theme [T]" aria-label="Theme">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+      <div class="topbar-group">
+        <button class="icon-btn" id="saveFileBtn" type="button" title="Save this file — download a fresh working copy (Ctrl+S)" aria-label="Save this file">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        </button>
+        <button class="icon-btn" id="openSearchBtn" type="button" title="Search (Ctrl+K)" aria-label="Search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+        <button class="icon-btn" id="openEditor" type="button" title="New page (E)" aria-label="New page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        </button>
+      </div>
+      <div class="topbar-group topbar-group-nav">
+        <button class="icon-btn" id="openGrid" type="button" title="Outline — all pages (G)" aria-label="Outline">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        </button>
+        <button class="icon-btn" id="toggleViewMode" type="button" title="Toggle viewer mode (hide editing UI) (V)" aria-label="Viewer mode" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </button>
+        <button class="icon-btn" id="toggleTheme" type="button" title="Cycle theme (T)" aria-label="Theme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+      </div>
+      <div class="topbar-group topbar-secondary">
+        <button class="icon-btn" id="exportBtn" type="button" title="Export menu" aria-label="Export" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </button>
+        <button class="icon-btn" id="importBtn" type="button" title="Import .md files" aria-label="Import markdown files">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        </button>
+        <button class="icon-btn" id="openSettings" type="button" title="Settings" aria-label="Settings" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+      <button class="icon-btn more-btn" id="moreBtn" type="button" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">
+        <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
       </button>
     </div>
   </header>
 
   <!-- SIDEBAR -->
-  <aside class="sidebar" id="sidebar"></aside>
+  <aside class="sidebar" id="sidebar" aria-label="Pages"></aside>
 
   <!-- CONTENT -->
   <main class="content" id="content">
     <article class="page" id="page"></article>
-    <button class="back-to-top" id="backToTop" aria-label="Back to top">
+    <button class="back-to-top" id="backToTop" type="button" aria-label="Back to top">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
     </button>
   </main>
 
   <!-- ON-PAGE TOC -->
-  <aside class="toc" id="toc">
+  <aside class="toc" id="toc" aria-label="On this page">
     <div class="toc-title">On this page</div>
     <ul class="toc-list" id="tocList"></ul>
   </aside>
 
   <!-- STATUS BAR -->
   <footer class="statusbar">
-    <span class="status-item"><span class="status-dot"></span><span id="statusPage">Ready</span></span>
-    <span class="status-item"><span id="statusWords">0 words</span></span>
-    <span class="status-item"><span id="statusReading">0 min read</span></span>
-    <div class="status-item" style="flex: 1; max-width: 200px;">
-      <span style="font-size: 9px; letter-spacing: 1px;">PROGRESS</span>
-      <div class="status-progress"><div class="status-progress-bar" id="statusProgressBar"></div></div>
-    </div>
+    <div class="status-progress-bar" id="statusProgressBar" aria-hidden="true"></div>
+    <span class="status-item status-page"><span class="status-dot"></span><span id="statusPage">Ready</span></span>
+    <span class="status-item optional"><span id="statusWords">0 words</span></span>
+    <span class="status-item optional"><span id="statusReading">0 min read</span></span>
+    <span class="status-item"><span id="statusProgress">0%</span>&nbsp;read</span>
     <span class="status-item right"><span id="statusNet" class="net-online">Online</span></span>
-    <span class="status-item"><span id="statusLastVisited"></span></span>
-    <span class="status-item"><span id="statusLang">EN · LTR</span></span>
+    <span class="status-item optional" id="statusVisitedWrap"><span id="statusLastVisited"></span></span>
+    <span class="status-item optional" id="statusLangWrap"><span id="statusLang">EN · LTR</span></span>
+    <button class="status-btn" id="openShortcutsBtn" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><kbd>?</kbd><span class="status-btn-label">Shortcuts</span></button>
   </footer>
 </div>
+
+<!-- Mobile sidebar drawer scrim -->
+<div class="sidebar-scrim" id="sidebarScrim"></div>
+
+<!-- Overflow menu for top-bar actions that do not fit -->
+<div class="more-menu" id="moreMenu" role="menu" aria-label="More actions"></div>
 
 <!-- SEARCH RESULTS DROPDOWN -->
 <div class="search-results" id="searchResults"></div>
 
 <!-- COMMAND PALETTE -->
-<div class="cmd-overlay" id="cmdOverlay">
+<div class="cmd-overlay" id="cmdOverlay" role="dialog" aria-modal="true" aria-label="Command palette">
   <div class="cmd-panel">
     <div class="cmd-input-wrap">
-      <span class="cmd-icon">▸</span>
-      <input type="text" class="cmd-input" id="cmdInput" placeholder="Type a command or search…" autocomplete="off">
-      <button class="icon-btn cmd-close-btn" id="closeCmdBtn" aria-label="Close palette" title="Close (Esc)">✕</button>
+      <span class="cmd-icon" aria-hidden="true">▸</span>
+      <input type="text" class="cmd-input" id="cmdInput" placeholder="Type a command or search…" autocomplete="off" aria-label="Command or search">
+      <button class="icon-btn cmd-close-btn" id="closeCmdBtn" type="button" aria-label="Close palette" title="Close (Esc)">✕</button>
     </div>
     <div class="cmd-results" id="cmdResults"></div>
     <div class="cmd-footer"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> run</span><span><kbd>Esc</kbd> close</span></div>
@@ -123,106 +139,109 @@
 </div>
 
 <!-- SETTINGS MODAL -->
-<div class="modal-overlay" id="settingsModal">
+<div class="modal-overlay" id="settingsModal" role="dialog" aria-modal="true" aria-label="Settings">
   <div class="modal">
     <div class="modal-header">
       <span class="modal-title">Settings</span>
-      <button class="icon-btn" id="closeSettings" aria-label="Close">✕</button>
+      <button class="icon-btn" id="closeSettings" type="button" aria-label="Close" title="Close (Esc)">✕</button>
     </div>
     <div class="modal-body">
+      <div class="setting-group-title first editor-only">Document</div>
       <div class="setting-row editor-only">
-        <div class="setting-label"><span>Document</span><span class="value" id="docVal">Lumen</span></div>
-        <input type="text" class="setting-input" id="docName" placeholder="Document name" style="margin-bottom: 8px;">
-        <input type="text" class="setting-input" id="docDesc" placeholder="Short description" style="margin-bottom: 8px;">
+        <div class="setting-label"><span>Details</span><span class="value" id="docVal">Lumen</span></div>
+        <input type="text" class="setting-input" id="docName" placeholder="Document name" aria-label="Document name" style="margin-bottom: 8px;">
+        <input type="text" class="setting-input" id="docDesc" placeholder="Short description" aria-label="Short description" style="margin-bottom: 8px;">
         <div style="display: flex; gap: 8px;">
-          <input type="text" class="setting-input" id="docVersion" placeholder="Version" style="flex: 1;">
-          <input type="text" class="setting-input" id="docIcon" placeholder="Icon" style="max-width: 80px;">
+          <input type="text" class="setting-input" id="docVersion" placeholder="Version" aria-label="Version" style="flex: 1;">
+          <input type="text" class="setting-input" id="docIcon" placeholder="Icon" aria-label="Icon" style="max-width: 80px;">
         </div>
-        <input type="text" class="setting-input" id="docAuthor" placeholder="Author (optional)" style="margin-top: 8px;">
+        <input type="text" class="setting-input" id="docAuthor" placeholder="Author (optional)" aria-label="Author" style="margin-top: 8px;">
         <div class="setting-hint">Appears in the top bar, page title, exports, and loading screen. Updates live.</div>
       </div>
       <div class="setting-row editor-only">
         <div class="setting-label"><span>Document actions</span></div>
         <div class="btn-row">
-          <button class="btn" id="newDocBtn">New document from scratch</button>
-          <button class="btn" id="versionsHistoryBtn">⏱ Version history</button>
-          <button class="btn" id="exportMenuBtn">Export…</button>
+          <button class="btn" id="newDocBtn" type="button">New document from scratch</button>
+          <button class="btn" id="versionsHistoryBtn" type="button">⏱ Version history</button>
+          <button class="btn" id="exportMenuBtn" type="button">Export…</button>
         </div>
         <div class="setting-hint">“New document” clears all pages and starts fresh (a snapshot is taken first).</div>
       </div>
+
+      <div class="setting-group-title">Appearance</div>
       <div class="setting-row">
         <div class="setting-label"><span>Theme</span><span class="value" id="themeVal">midnight</span></div>
-        <div class="theme-grid" id="themeGrid"></div>
+        <div class="theme-grid" id="themeGrid" role="group" aria-label="Theme"></div>
       </div>
       <div class="setting-row">
         <div class="setting-label"><span>Accent color</span><span class="value" id="accentVal">theme default</span></div>
         <div style="display: flex; align-items: center; gap: 10px;">
-          <input type="color" id="accentColor" value="#d4af7f" style="width: 48px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-input); cursor: pointer;">
-          <button class="btn" id="accentReset">Reset to theme</button>
+          <input type="color" id="accentColor" value="#d4af7f" aria-label="Accent color" style="width: 48px; height: 34px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-input); cursor: pointer;">
+          <button class="btn" id="accentReset" type="button">Reset to theme</button>
         </div>
-        <div class="setting-hint">Recolors links, headings, buttons, and highlights everywhere — including exports.</div>
+        <div class="setting-hint">Recolors links, headings, buttons, and highlights everywhere — including exports. Text keeps a readable shade automatically.</div>
       </div>
       <div class="setting-row">
-        <div class="setting-label"><span>Custom CSS</span></div>
+        <div class="setting-label"><label for="customCss">Custom CSS</label></div>
         <textarea class="setting-input" id="customCss" rows="4" placeholder="/* e.g. */&#10;.page-title { letter-spacing: -0.03em; }&#10;.markdown h2 { color: #7ec8ff; }" style="font-family: 'JetBrains Mono', monospace; font-size: 12px; resize: vertical; width: 100%;"></textarea>
         <div class="setting-hint">Applied live on top of everything and included in exports. Use any CSS.</div>
       </div>
       <div class="setting-row">
-        <div class="setting-label"><span>Font size</span><span class="value" id="fontVal">16px</span></div>
-        <input type="range" min="13" max="22" step="1" value="16" id="fontSlider">
+        <div class="setting-label"><label for="fontSlider">Font size</label><span class="value" id="fontVal">16px</span></div>
+        <input type="range" min="13" max="22" step="1" value="16" id="fontSlider" aria-label="Font size">
         <div class="setting-hint">Base font size for body text. Headings scale proportionally.</div>
       </div>
       <div class="setting-row">
         <div class="setting-label"><span>Direction</span><span class="value" id="dirVal">LTR</span></div>
-        <div class="btn-row">
-          <button class="btn" data-dir="ltr">LTR (English)</button>
-          <button class="btn" data-dir="rtl">RTL (فارسی/عربی)</button>
+        <div class="btn-row" role="group" aria-label="Interface direction">
+          <button class="btn" type="button" data-dir="ltr" aria-pressed="false">LTR (English)</button>
+          <button class="btn" type="button" data-dir="rtl" aria-pressed="false">RTL (فارسی/عربی)</button>
         </div>
         <div class="setting-hint">Affects the entire interface direction. Per-page direction is preserved in content.</div>
       </div>
       <div class="setting-row">
         <div class="setting-label"><span>Density</span><span class="value" id="densityVal">comfortable</span></div>
-        <div class="btn-row">
-          <button class="btn" data-density="comfortable">Comfortable</button>
-          <button class="btn" data-density="compact">Compact</button>
+        <div class="btn-row" role="group" aria-label="Density">
+          <button class="btn" type="button" data-density="comfortable" aria-pressed="false">Comfortable</button>
+          <button class="btn" type="button" data-density="compact" aria-pressed="false">Compact</button>
         </div>
       </div>
+
+      <div class="setting-group-title editor-only">Integrations</div>
       <div class="setting-row editor-only">
         <div class="setting-label"><span>Update &amp; Sync (GitHub)</span></div>
-        <input type="text" class="setting-input" id="syncRepo" placeholder="owner/repository" style="margin-bottom: 8px;">
+        <input type="text" class="setting-input" id="syncRepo" placeholder="owner/repository" aria-label="GitHub repository" style="margin-bottom: 8px;">
         <div style="display: flex; gap: 8px;">
-          <input type="text" class="setting-input" id="syncBranch" placeholder="main" style="max-width: 110px;">
-          <input type="text" class="setting-input" id="syncPath" placeholder="lumen-data.json" style="flex: 1;">
+          <input type="text" class="setting-input" id="syncBranch" placeholder="main" aria-label="Branch" style="max-width: 110px;">
+          <input type="text" class="setting-input" id="syncPath" placeholder="lumen-data.json" aria-label="File path" style="flex: 1;">
         </div>
-        <input type="password" class="setting-input" id="syncToken" placeholder="Token (optional — for private repos)" style="margin-top: 8px;">
-        <label style="display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--text-body); cursor: pointer;">
-          <input type="checkbox" id="syncAuto" style="accent-color: var(--accent);"> Check for updates automatically on open
-        </label>
+        <input type="password" class="setting-input" id="syncToken" placeholder="Token (optional — for private repos)" aria-label="Token" autocomplete="off" style="margin-top: 8px;">
+        <label class="setting-check"><input type="checkbox" id="syncAuto"> Check for updates automatically on open</label>
         <div class="btn-row" style="margin-top: 10px;">
-          <button class="btn btn-primary" id="syncCheckBtn">⬇ Check for updates</button>
+          <button class="btn btn-primary" id="syncCheckBtn" type="button">⬇ Check for updates</button>
         </div>
         <div class="setting-hint" id="syncStatus">Fetches a lumen-data.json (or exported .html / .md) from your repo and saves it locally. The token stays in this browser only — use a fine-grained, read-only token.</div>
       </div>
       <div class="setting-row editor-only">
         <div class="setting-label"><span>AI assist (optional)</span></div>
-        <input type="text" class="setting-input" id="aiEndpoint" placeholder="https://api.openai.com/v1/chat/completions" style="margin-bottom: 8px;">
+        <input type="text" class="setting-input" id="aiEndpoint" placeholder="https://api.openai.com/v1/chat/completions" aria-label="AI endpoint" style="margin-bottom: 8px;">
         <div style="display: flex; gap: 8px;">
-          <input type="text" class="setting-input" id="aiModel" placeholder="gpt-4o-mini" style="flex: 1;">
-          <input type="password" class="setting-input" id="aiKey" placeholder="API key" style="flex: 1;">
+          <input type="text" class="setting-input" id="aiModel" placeholder="gpt-4o-mini" aria-label="Model" style="flex: 1;">
+          <input type="password" class="setting-input" id="aiKey" placeholder="API key" aria-label="API key" autocomplete="off" style="flex: 1;">
         </div>
         <div class="setting-hint">Any OpenAI-compatible endpoint works (OpenAI, OpenRouter, Ollama, LM Studio…). Select text in the editor, then press ✨ to improve, fix, summarize, or translate. The key stays in this browser only.</div>
       </div>
+
+      <div class="setting-group-title editor-only">Data</div>
       <div class="setting-row editor-only">
         <div class="setting-label"><span>Data management</span></div>
         <div class="btn-row">
-          <button class="btn" id="exportJsonBtn">Export JSON</button>
-          <button class="btn" id="importJsonBtn">Import JSON</button>
-          <button class="btn" id="versionsOpenBtn">⏱ History</button>
-          <button class="btn" id="resetBtn">Reset to defaults</button>
+          <button class="btn" id="exportJsonBtn" type="button">Export JSON</button>
+          <button class="btn" id="importJsonBtn" type="button">Import JSON</button>
+          <button class="btn" id="versionsOpenBtn" type="button">⏱ History</button>
+          <button class="btn" id="resetBtn" type="button">Reset to defaults</button>
         </div>
-        <label style="display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--text-body); cursor: pointer;">
-          <input type="checkbox" id="compressToggle" checked style="accent-color: var(--accent);"> Compress large images on upload (recommended)
-        </label>
+        <label class="setting-check"><input type="checkbox" id="compressToggle" checked> Compress large images on upload (recommended)</label>
         <div class="setting-hint" id="storageStats">…</div>
         <div class="setting-hint">Pages &amp; settings live in localStorage; uploaded media lives in IndexedDB (much bigger). Snapshots keep the last 15 states.</div>
       </div>
@@ -231,15 +250,15 @@
 </div>
 
 <!-- VERSION HISTORY MODAL -->
-<div class="modal-overlay" id="versionsModal">
+<div class="modal-overlay" id="versionsModal" role="dialog" aria-modal="true" aria-label="Version history">
   <div class="modal" style="max-width: 560px;">
     <div class="modal-header">
       <span class="modal-title">⏱ Version history</span>
-      <button class="icon-btn" id="closeVersions" aria-label="Close">✕</button>
+      <button class="icon-btn" id="closeVersions" type="button" aria-label="Close" title="Close (Esc)">✕</button>
     </div>
     <div class="modal-body">
       <div class="btn-row" style="margin-bottom: 14px;">
-        <button class="btn btn-primary" id="versionsSnapBtn">＋ Create snapshot</button>
+        <button class="btn btn-primary" id="versionsSnapBtn" type="button">＋ Create snapshot</button>
       </div>
       <div id="versionsList" style="max-height: 50vh; overflow-y: auto;"></div>
       <div class="setting-hint" style="margin-top: 12px;">Snapshots are created automatically before destructive actions (delete, import, reset, remote update) and can be restored at any time. They live in this browser only — export a JSON backup to move them.</div>
@@ -248,16 +267,16 @@
 </div>
 
 <!-- AI RESULT MODAL -->
-<div class="modal-overlay" id="aiModal">
+<div class="modal-overlay" id="aiModal" role="dialog" aria-modal="true" aria-label="AI result">
   <div class="modal" style="max-width: 620px;">
     <div class="modal-header">
       <span class="modal-title">✨ <span id="aiActionLabel">AI</span></span>
-      <button class="icon-btn" id="closeAiModal" aria-label="Close">✕</button>
+      <button class="icon-btn" id="closeAiModal" type="button" aria-label="Close" title="Close (Esc)">✕</button>
     </div>
     <div class="modal-body">
-      <textarea class="setting-input" id="aiResult" rows="12" style="font-family: 'JetBrains Mono', monospace; font-size: 12px; resize: vertical; width: 100%;" placeholder="Thinking…"></textarea>
+      <textarea class="setting-input" id="aiResult" rows="12" aria-label="AI result" style="font-family: 'JetBrains Mono', monospace; font-size: 12px; resize: vertical; width: 100%;" placeholder="Thinking…"></textarea>
       <div class="btn-row" style="margin-top: 12px;">
-        <button class="btn btn-primary" id="aiApply">Apply to selection</button>
+        <button class="btn btn-primary" id="aiApply" type="button" disabled>Apply to selection</button>
       </div>
       <div class="setting-hint">Review the result, then apply it to the selected text in the editor. Ctrl+S saves the page.</div>
     </div>
@@ -265,59 +284,70 @@
 </div>
 
 <!-- EDITOR OVERLAY -->
-<div class="editor-overlay" id="editorOverlay">
+<div class="editor-overlay" id="editorOverlay" role="dialog" aria-modal="true" aria-label="Page editor">
   <div class="editor-bar">
-    <button class="icon-btn" id="closeEditor" aria-label="Close">✕</button>
-    <input type="text" class="editor-title-input" id="editorIcon" placeholder="icon" style="max-width: 56px;" value="📄">
-    <input type="text" class="editor-title-input" id="editorTitle" placeholder="Page title…">
-    <input type="text" class="editor-title-input" id="editorSection" placeholder="Section" style="max-width: 140px;">
-    <button class="btn" id="editorDelete" style="display: none;">Delete</button>
-    <button class="btn btn-primary" id="editorSave">Save page</button>
+    <button class="icon-btn" id="closeEditor" type="button" aria-label="Close editor" title="Close editor (Esc)">✕</button>
+    <button class="tb-btn" id="tbShowToolbar" type="button" title="Show formatting toolbar" aria-label="Show formatting toolbar">▴</button>
+    <div class="editor-fields">
+      <input type="text" class="editor-title-input" id="editorIcon" placeholder="icon" aria-label="Page icon" value="📄">
+      <input type="text" class="editor-title-input" id="editorTitle" placeholder="Page title…" aria-label="Page title">
+      <input type="text" class="editor-title-input" id="editorSection" placeholder="Section" aria-label="Section" list="sectionList" autocomplete="off">
+      <datalist id="sectionList"></datalist>
+    </div>
+    <span class="editor-status" aria-live="polite"><span class="dirty-dot" aria-hidden="true"></span><span id="editorStatusText">All changes saved</span></span>
+    <button class="btn btn-danger" id="editorDelete" type="button" style="display: none;">Delete</button>
+    <button class="btn btn-primary" id="editorSave" type="button" title="Save page (Ctrl+S)">Save page</button>
   </div>
 
   <!-- Formatting toolbar -->
-  <div class="editor-toolbar" id="editorToolbar">
+  <div class="editor-toolbar" id="editorToolbar" role="toolbar" aria-label="Formatting">
     <div class="toolbar-group">
-      <button class="tb-btn" data-fmt="h1" title="Heading 1"><span style="font-size:14px;font-weight:800">H1</span></button>
-      <button class="tb-btn" data-fmt="h2" title="Heading 2"><span style="font-size:13px;font-weight:800">H2</span></button>
-      <button class="tb-btn" data-fmt="h3" title="Heading 3"><span style="font-size:12px;font-weight:800">H3</span></button>
+      <button class="tb-btn" type="button" data-fmt="h1" title="Heading 1"><span style="font-size:14px;font-weight:800">H1</span></button>
+      <button class="tb-btn" type="button" data-fmt="h2" title="Heading 2"><span style="font-size:13px;font-weight:800">H2</span></button>
+      <button class="tb-btn" type="button" data-fmt="h3" title="Heading 3"><span style="font-size:12px;font-weight:800">H3</span></button>
     </div>
     <div class="toolbar-divider"></div>
     <div class="toolbar-group">
-      <button class="tb-btn" data-fmt="bold" title="Bold (Ctrl+B)"><b>B</b></button>
-      <button class="tb-btn" data-fmt="italic" title="Italic (Ctrl+I)"><i>I</i></button>
-      <button class="tb-btn" data-fmt="strike" title="Strikethrough"><s>S</s></button>
-      <button class="tb-btn" data-fmt="code" title="Inline code"><code style="font-size:11px">{ }</code></button>
+      <button class="tb-btn" type="button" data-fmt="bold" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
+      <button class="tb-btn" type="button" data-fmt="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
+      <button class="tb-btn" type="button" data-fmt="strike" title="Strikethrough" aria-label="Strikethrough"><s>S</s></button>
+      <button class="tb-btn" type="button" data-fmt="code" title="Inline code" aria-label="Inline code"><code style="font-size:11px">{ }</code></button>
     </div>
     <div class="toolbar-divider"></div>
     <div class="toolbar-group">
-      <button class="tb-btn" data-fmt="link" title="External link">🔗</button>
-      <button class="tb-btn" id="tbPageLink" title="Link to another page">📄</button>
-      <button class="tb-btn" data-fmt="image" title="Image">🖼</button>
-      <button class="tb-btn" data-fmt="codeblock" title="Code block">⌨</button>
+      <button class="tb-btn" type="button" data-fmt="link" title="External link" aria-label="External link">🔗</button>
+      <button class="tb-btn" type="button" id="tbPageLink" title="Link to another page (Ctrl+K)" aria-label="Link to another page">📄</button>
+      <button class="tb-btn" type="button" data-fmt="image" title="Image" aria-label="Image">🖼</button>
+      <button class="tb-btn" type="button" data-fmt="codeblock" title="Code block" aria-label="Code block">⌨</button>
     </div>
     <div class="toolbar-divider"></div>
     <div class="toolbar-group">
-      <button class="tb-btn" data-fmt="quote" title="Blockquote">❝</button>
-      <button class="tb-btn" data-fmt="hr" title="Horizontal rule">―</button>
-      <button class="tb-btn" data-fmt="table" title="Table">⊞</button>
-      <button class="tb-btn" data-fmt="math" title="Math (LaTeX)">∑</button>
+      <button class="tb-btn" type="button" data-fmt="quote" title="Blockquote" aria-label="Blockquote">❝</button>
+      <button class="tb-btn" type="button" data-fmt="hr" title="Horizontal rule" aria-label="Horizontal rule">―</button>
+      <button class="tb-btn" type="button" data-fmt="table" title="Table" aria-label="Table">⊞</button>
+      <button class="tb-btn" type="button" data-fmt="math" title="Math (LaTeX)" aria-label="Math">∑</button>
     </div>
     <div class="toolbar-divider"></div>
     <div class="toolbar-group">
-      <button class="tb-btn" data-fmt="callout-tip" title="Tip callout">✓</button>
-      <button class="tb-btn" data-fmt="callout-warning" title="Warning callout">⚠</button>
-      <button class="tb-btn" data-fmt="badge" title="Badge">🏷</button>
-      <button class="tb-btn" data-fmt="slider" title="Image slider">▣</button>
-      <button class="tb-btn" data-fmt="mermaid" title="Mermaid diagram">◊</button>
-      <button class="tb-btn" data-fmt="flow" title="Flowchart (4 shapes, 4 directions, auto-organize)">⬡</button>
-      <button class="tb-btn" data-fmt="tour" title="Clickable screenshot walkthrough">📷</button>
-      <button class="tb-btn" data-fmt="embed" title="Embed external page (https)">🌐</button>
+      <button class="tb-btn" type="button" data-fmt="callout-tip" title="Tip callout" aria-label="Tip callout">✓</button>
+      <button class="tb-btn" type="button" data-fmt="callout-warning" title="Warning callout" aria-label="Warning callout">⚠</button>
+      <button class="tb-btn" type="button" data-fmt="badge" title="Badge" aria-label="Badge">🏷</button>
+      <button class="tb-btn" type="button" data-fmt="slider" title="Image slider" aria-label="Image slider">▣</button>
+      <button class="tb-btn" type="button" data-fmt="mermaid" title="Mermaid diagram" aria-label="Mermaid diagram">◊</button>
+      <button class="tb-btn" type="button" data-fmt="flow" title="Flowchart (4 shapes, 4 directions, auto-organize)" aria-label="Flowchart">⬡</button>
+      <button class="tb-btn" type="button" data-fmt="tour" title="Clickable screenshot walkthrough" aria-label="Screenshot walkthrough">📷</button>
+      <button class="tb-btn" type="button" data-fmt="embed" title="Embed external page (https)" aria-label="Embed page">🌐</button>
     </div>
     <div class="toolbar-spacer"></div>
-    <button class="tb-btn" id="tbAI" title="AI assist — improve, fix, summarize, translate (select text first)">✨</button>
-    <button class="tb-btn" id="tbUpload" title="Upload file (image/audio/video/pdf/csv/html — HTML is embedded as a live page)">📎</button>
-    <button class="tb-btn" id="tbHideToolbar" title="Hide toolbar">▾</button>
+    <button class="tb-btn" type="button" id="tbAI" title="AI assist — improve, fix, summarize, translate (select text first)" aria-label="AI assist">✨</button>
+    <button class="tb-btn" type="button" id="tbUpload" title="Upload file (image/audio/video/pdf/csv/html — HTML is embedded as a live page)" aria-label="Upload file">📎</button>
+    <button class="tb-btn" type="button" id="tbHideToolbar" title="Hide toolbar" aria-label="Hide toolbar">▾</button>
+  </div>
+
+  <!-- Phone only: switch between writing and previewing -->
+  <div class="editor-mode-switch" role="tablist" aria-label="Editor pane">
+    <button class="mode-btn is-active" type="button" role="tab" aria-selected="true" data-pane="write">Write</button>
+    <button class="mode-btn" type="button" role="tab" aria-selected="false" data-pane="preview">Preview</button>
   </div>
 
   <!-- Page link dropdown -->
@@ -330,13 +360,13 @@
   <div class="editor-drophint" id="editorDropHint">Drop files to embed</div>
 
   <div class="editor-body">
-    <div class="editor-pane">
+    <div class="editor-pane write-pane">
       <div class="editor-pane-label">Markdown · drag files here to embed</div>
-      <textarea class="editor-textarea" id="editorText" dir="auto" placeholder="# Page title
+      <textarea class="editor-textarea" id="editorText" dir="auto" aria-label="Markdown source" placeholder="# Page title
 
 Write **markdown** here…"></textarea>
     </div>
-    <div class="editor-pane">
+    <div class="editor-pane preview-pane">
       <div class="editor-pane-label">Preview</div>
       <div class="editor-preview markdown" id="editorPreview"></div>
     </div>
@@ -344,16 +374,16 @@ Write **markdown** here…"></textarea>
 </div>
 
 <!-- EXPORT MENU -->
-<div class="modal-overlay" id="exportModal">
+<div class="modal-overlay" id="exportModal" role="dialog" aria-modal="true" aria-label="Export">
   <div class="modal" style="max-width: 460px;">
     <div class="modal-header">
       <span class="modal-title">Export documentation</span>
-      <button class="icon-btn" id="closeExport" aria-label="Close">✕</button>
+      <button class="icon-btn" id="closeExport" type="button" aria-label="Close" title="Close (Esc)">✕</button>
     </div>
     <div class="modal-body">
       <div class="setting-row">
-        <div class="export-option" id="exportOptionHtml">
-          <div class="export-option-icon">📦</div>
+        <div class="export-option" id="exportOptionHtml" data-autofocus role="button" tabindex="0" aria-label="Export as a single HTML file">
+          <div class="export-option-icon" aria-hidden="true">📦</div>
           <div class="export-option-text">
             <div class="export-option-title">Single HTML file</div>
             <div class="export-option-desc">A standalone .html with your pages, metadata, and the engine embedded. Open it anywhere — no server, no build. Tip: Ctrl+S (or the 💾 top-bar button) does this from anywhere — even inside an exported copy.</div>
@@ -361,8 +391,8 @@ Write **markdown** here…"></textarea>
         </div>
       </div>
       <div class="setting-row">
-        <div class="export-option" id="exportOptionMd">
-          <div class="export-option-icon">📄</div>
+        <div class="export-option" id="exportOptionMd" role="button" tabindex="0" aria-label="Export as a markdown zip">
+          <div class="export-option-icon" aria-hidden="true">📄</div>
           <div class="export-option-text">
             <div class="export-option-title">Markdown zip</div>
             <div class="export-option-desc">A .zip with each page as a separate .md file (YAML frontmatter), plus INDEX.md and assets/ folder.</div>
@@ -370,8 +400,8 @@ Write **markdown** here…"></textarea>
         </div>
       </div>
       <div class="setting-row">
-        <div class="export-option" id="exportOptionJson">
-          <div class="export-option-icon">💾</div>
+        <div class="export-option" id="exportOptionJson" role="button" tabindex="0" aria-label="Export a JSON backup">
+          <div class="export-option-icon" aria-hidden="true">💾</div>
           <div class="export-option-text">
             <div class="export-option-title">JSON backup</div>
             <div class="export-option-desc">Full state backup (pages, bookmarks, doc metadata). Use Import JSON on another machine to restore.</div>
@@ -379,8 +409,8 @@ Write **markdown** here…"></textarea>
         </div>
       </div>
       <div class="setting-row">
-        <div class="export-option" id="exportOptionPrint">
-          <div class="export-option-icon">🖨️</div>
+        <div class="export-option" id="exportOptionPrint" role="button" tabindex="0" aria-label="Print or save as PDF">
+          <div class="export-option-icon" aria-hidden="true">🖨️</div>
           <div class="export-option-text">
             <div class="export-option-title">Print / Save as PDF</div>
             <div class="export-option-desc">Open the browser print dialog. Use “Save as PDF” for a printable version of the current page.</div>
@@ -392,57 +422,86 @@ Write **markdown** here…"></textarea>
 </div>
 
 <!-- NEW DOCUMENT MODAL -->
-<div class="modal-overlay" id="newDocModal">
+<div class="modal-overlay" id="newDocModal" role="dialog" aria-modal="true" aria-label="New document">
   <div class="modal" style="max-width: 480px;">
     <div class="modal-header">
       <span class="modal-title">New document</span>
-      <button class="icon-btn" id="closeNewDoc" aria-label="Close">✕</button>
+      <button class="icon-btn" id="closeNewDoc" type="button" aria-label="Close" title="Close (Esc)">✕</button>
     </div>
     <div class="modal-body">
-      <p style="font-size: 13px; color: var(--text-body); margin-bottom: 18px; line-height: 1.6;">Start a fresh documentation. Your current pages will be replaced. Export your work first if you want to keep it.</p>
+      <p class="modal-intro">Start a fresh documentation. Your current pages will be replaced. Export your work first if you want to keep it.</p>
       <div class="setting-row">
-        <div class="setting-label"><span>Document name</span></div>
+        <div class="setting-label"><label for="newDocName">Document name</label></div>
         <input type="text" class="setting-input" id="newDocName" placeholder="My Documentation" value="My Documentation">
       </div>
       <div class="setting-row">
-        <div class="setting-label"><span>Description</span></div>
+        <div class="setting-label"><label for="newDocDesc">Description</label></div>
         <input type="text" class="setting-input" id="newDocDesc" placeholder="A short description">
       </div>
       <div class="setting-row">
-        <div class="setting-label"><span>Version</span></div>
+        <div class="setting-label"><label for="newDocVersion">Version</label></div>
         <input type="text" class="setting-input" id="newDocVersion" placeholder="1.0" value="1.0">
       </div>
       <div class="setting-row">
-        <div class="setting-label"><span>Icon (emoji)</span></div>
+        <div class="setting-label"><label for="newDocIcon">Icon (emoji)</label></div>
         <input type="text" class="setting-input" id="newDocIcon" placeholder="📚" value="📚" style="max-width: 80px;">
       </div>
-      <div class="btn-row" style="margin-top: 20px;">
-        <button class="btn" id="cancelNewDoc">Cancel</button>
-        <button class="btn btn-primary" id="confirmNewDoc">Create document</button>
+      <div class="btn-row modal-actions">
+        <button class="btn" id="cancelNewDoc" type="button">Cancel</button>
+        <button class="btn btn-primary" id="confirmNewDoc" type="button">Create document</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- KEYBOARD SHORTCUTS HELP -->
+<div class="modal-overlay" id="shortcutsModal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <span class="modal-title">Keyboard shortcuts</span>
+      <button class="icon-btn" id="closeShortcuts" type="button" aria-label="Close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="modal-body" id="shortcutsBody"></div>
+  </div>
+</div>
+
+<!-- CONFIRM DIALOG (replaces the browser's native confirm boxes) -->
+<div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <span class="modal-title" id="confirmTitle">Are you sure?</span>
+      <button class="icon-btn" id="confirmX" type="button" aria-label="Close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="confirm-message" id="confirmMessage"></p>
+      <div class="btn-row modal-actions">
+        <button class="btn" id="confirmCancel" type="button">Cancel</button>
+        <button class="btn btn-primary" id="confirmOk" type="button">Confirm</button>
       </div>
     </div>
   </div>
 </div>
 
 <!-- GRID / OUTLINE VIEW -->
-<div class="grid-view" id="gridView">
-  <button class="grid-close" id="closeGrid">✕</button>
+<div class="grid-view" id="gridView" role="dialog" aria-modal="true" aria-label="Outline — all pages">
+  <button class="grid-close" id="closeGrid" type="button" aria-label="Close outline" title="Close (Esc)">✕</button>
   <div class="grid-container" id="gridContainer"></div>
 </div>
 
 <!-- IMAGE ZOOM -->
-<div class="zoom-overlay" id="zoomOverlay">
+<div class="zoom-overlay" id="zoomOverlay" role="dialog" aria-modal="true" aria-label="Image preview">
   <img id="zoomImg" alt="">
-  <button class="grid-close" id="zoomClose" aria-label="Close" title="Close (Esc)">✕</button>
+  <button class="grid-close" id="zoomClose" type="button" aria-label="Close image" title="Close (Esc)">✕</button>
 </div>
+
+<!-- Exit control for reading mode -->
+<button class="reading-exit" id="exitReadingMode" type="button" title="Exit reading mode (R)">Exit reading mode <kbd>R</kbd></button>
 
 <!-- TOAST CONTAINER -->
-<div class="toast-container" id="toastContainer"></div>
+<div class="toast-container" id="toastContainer" role="status" aria-live="polite"></div>
 
-<!-- HINT -->
-<div class="hint">
-  <kbd>?</kbd> <span>for shortcuts</span>
-</div>
+<!-- HINT (fades out after a few seconds) -->
+<button class="hint" id="hintBtn" type="button" title="Keyboard shortcuts"><kbd>?</kbd> <span>Keyboard shortcuts</span></button>
 
 <!-- Hidden file input for import -->
 <input type="file" id="fileInput" multiple accept=".md,.markdown,.txt" style="display: none;">

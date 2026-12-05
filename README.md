@@ -12,7 +12,7 @@
 ## What's inside
 
 - **Markdown engine** — GFM, syntax highlighting, math (KaTeX), Mermaid diagrams
-- **Custom blocks** — callouts, cards, badges, sliders, tabs, API explorer (`:::swagger`)
+- **Custom blocks** — callouts, cards, badges, sliders, API explorer (`:::swagger`)
 - **Flowcharts** — `:::flow` with 4 shapes (square / circle / diamond / hexagon), 4 directions (`> < ^ v`), edge labels, and auto-organizing layout
 - **Clickable walkthroughs** — `:::tour` turns screenshots into an interactive demo: readers click hotspots to move between steps (show an app *in work* using only images)
 - **Embeds** — `:::embed` for sandboxed external pages and videos; **drop a `.html` file into the editor to embed it as a live page** (with open / save actions) that survives export
@@ -33,12 +33,13 @@
 |-----|--------|-----|--------|
 | ⌘K | Command palette | G | Outline grid |
 | ⌘S / Ctrl+S | Save — download a working copy | E | Edit / new page |
+| ? | Keyboard shortcuts | / | Search |
 | / | Search | ? | Shortcut help |
 | J / K | Previous / next page | B | Bookmark |
 | T | Cycle theme | V | Viewer mode |
 | S / O | Sidebar / TOC | H | Version history |
 | R | Reading mode | P | Print / PDF |
-| Alt+← | Back | Esc | Close anything |
+| Alt+← | Back | Esc | Close the top dialog or panel |
 
 ## Build from source
 
@@ -93,6 +94,26 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 - [ ] **AI-ready empty document** — a structured, placeholder-marked starter doc an AI assistant can fill in one pass
 - [ ] Multi-language UI + automatic translation of pages (partial: AI translate action exists; full i18n still open)
 - [ ] Password for encryption and decryption documentations 
+
+## Screens
+
+The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
+
+## Fixes in v1.2.1
+
+A polish pass over every screen (reading pages, search, command palette, settings, version history, export, editor, outline, image zoom, all five themes, right-to-left layout, print and phone widths):
+
+- Single-key shortcuts are paused while a dialog, a menu or the editor is open, or while you type in a field, so they can no longer fire behind a dialog. `Esc` closes only the top layer
+- `?` opens a keyboard-shortcuts dialog (the command palette stays on `⌘K`)
+- The editor shows unsaved changes and asks before they are lost (close, switch page, leave the file)
+- Delete page, restore snapshot, apply update and reset use an in-app confirmation dialog instead of the browser's blocked `confirm()`, which made *Delete page* do nothing in embedded previews
+- Top bar regrouped; the duplicate `</>` export button was removed and actions that do not fit move into a **⋯ More** menu
+- Phones: sidebar drawer with backdrop, search button in the top bar, Write / Preview switch in the editor, hideable formatting toolbar
+- Search dropdown is aligned under the field (under the top bar on phones) with a result count and close button
+- Reading progress and last-visit time are correct on every page; previous / next arrows follow the reading direction
+- Sidebar entries, outline links, heading anchors and outline cards are real, keyboard-accessible links; wide tables scroll inside their own box
+- Contrast of muted text, accent text, status colours and small labels raised to at least 4.5:1 on all five themes; custom accents get a readable text variant automatically
+- Visible keyboard focus, reduced-motion support, and a print stylesheet that hides all controls
 
 ## Fixes in v1.2
 
