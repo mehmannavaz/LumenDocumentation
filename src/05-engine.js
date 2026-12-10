@@ -36,7 +36,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.6',
+      version: '1.3.7',
       author: '',
       icon: '✦',
     },
@@ -466,9 +466,15 @@ const Lumen = (() => {
     // The src stays a short data-pdf reference; initializePdfViewers()
     // resolves it to a blob URL for the iframe (data: PDFs don't load
     // inside <embed> in Chromium, and file: is stripped by the sanitizer).
-    md = md.replace(/^:::pdf[ \t]*\n[ \t]*(file:\/\/[a-z0-9]+)[ \t]*\n^:::[ \t]*$/gm, (m, ref) => {
+    md = md.replace(/^:::pdf[ \t]*\n[ \t]*(file:\/\/[a-z0-9]+)[ \t]*\n(?:^:::[ \t]*(.*)$)?/gm, (m, ref) => {
       const nm = (window.fileStoreNameForPdf && window.fileStoreNameForPdf(ref)) || 'document.pdf';
       return `<div class="pdf-viewer" data-pdf="${ref}"><div class="pdf-bar"><span class="pdf-name">📄 ${nm}</span><button type="button" class="pdf-open">↗ Open</button><button type="button" class="pdf-save">⬇ Save</button></div><iframe class="pdf-frame" title="PDF document"></iframe></div>`;
+    });
+
+    // v1.3.7 — one-line form: :::pdf file://ID ::: (typed by hand)
+    md = md.replace(/^:::pdf[ \t]+(file:\/\/[a-z0-9]+)[ \t]*:::[ \t]*$/gm, (m, ref) => {
+      const nm = (window.fileStoreNameForPdf && window.fileStoreNameForPdf(ref)) || 'document.pdf';
+      return `<div class="pdf-viewer" data-pdf="${ref}"><div class="pdf-bar"><span class="pdf-name">📄 ${escapeHtml(nm)}</span><button type="button" class="pdf-open">↗ Open</button><button type="button" class="pdf-save">⬇ Save</button></div><iframe class="pdf-frame" title="PDF document"></iframe></div>`;
     });
 
     // Callouts: :::tip / :::info / :::warning / :::danger / :::quote
@@ -860,6 +866,25 @@ const Lumen = (() => {
   }
 
   // Decode a stored data: URL back to plain text (used by local HTML embeds)
+  // v1.3.7 — binary-safe data: URL decode (PDFs and other media).
+  function decodeDataUrlBytes(dataUrl) {
+    try {
+      const s = String(dataUrl || '');
+      const comma = s.indexOf(',');
+      if (comma < 0) return new Uint8Array(0);
+      const meta = s.slice(5, comma);
+      const payload = s.slice(comma + 1);
+      if (/;base64/i.test(meta)) {
+        const bin = atob(payload);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+      }
+      const text = decodeURIComponent(payload);
+      return new TextEncoder().encode(text);
+    } catch (e) { return new Uint8Array(0); }
+  }
+
   function decodeDataUrl(dataUrl) {
     try {
       const s = String(dataUrl || '');
@@ -1542,11 +1567,40 @@ const Lumen = (() => {
         wrap.innerHTML = '<div class="pdf-missing">PDF not found in this document (re-upload the file to fix the embed)</div>';
         return;
       }
-      const bytes = decodeDataUrl(rec.dataUrl);
+      // v1.3.7 — decode to real BYTES: a string through new Blob([s]) would
+      // UTF-8 re-encode every byte >= 0x80 and corrupt the file (the old
+      // blank-frame bug in real browsers).
+      const bytes = decodeDataUrlBytes(rec.dataUrl);
       const blob = new Blob([bytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const frame = wrap.querySelector('.pdf-frame');
-      if (frame) { frame.src = url; frame.srcdoc = undefined; }
+      if (frame) {
+        frame.src = url;
+        frame.removeAttribute('srcdoc');
+        // v1.3.7 — webviews without a PDF plugin show a blank white frame;
+        // after a moment, if the frame is still empty, swap in a fallback
+        // page with the Open / Save actions (which always work).
+        setTimeout(() => {
+          try {
+            const d = frame.contentDocument;
+            if (d && d.body && !d.body.childElementCount) {
+              frame.removeAttribute('src');
+              frame.srcdoc = '<!doctype html><html><head><meta charset="utf-8"><style>'
+                + 'body{font:13px/1.5 system-ui,Arial;margin:0;display:grid;place-items:center;height:100vh;color:#444;background:#fafafa}'
+                + 'button{margin:0 4px;padding:8px 14px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;font-size:13px}'
+                + '</style></head><body>'
+                + '<div style="text-align:center">'
+                + '<div style="font-size:34px">📄</div>'
+                + '<div style="margin:6px 0 14px">' + escapeHtml(rec.name || 'document.pdf') + '</div>'
+                + '<button onclick="window.open(\''
+                + url + '\',\'_blank\')">↗ Open PDF</button>'
+                + '<button onclick="location.href=\''
+                + url + '\'">⬇ Save PDF</button>'
+                + '</div></body></html>';
+            }
+          } catch (e) { /* cross-origin frame — plugin is showing the PDF */ }
+        }, 700);
+      }
       const name = wrap.querySelector('.pdf-name');
       if (name && rec.name) name.textContent = '📄 ' + rec.name;
       wrap.querySelectorAll('.pdf-open,.pdf-save').forEach(btn => {
@@ -2580,7 +2634,11 @@ const Lumen = (() => {
         });
       }
     }
-    if (newPages.length === 0) { toast('No .md files found'); return; }
+    if (newPages.length === 0) {
+      const other = files.length && !/\.(md|markdown|txt)$/i.test(files[0].name);
+      toast(other ? 'Only .md / .txt pages import here — drop media files into the editor (E) instead' : 'No .md files found');
+      return;
+    }
     state.pages.push(...newPages);
     buildSearchIndex();
     save();
@@ -5327,7 +5385,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.6', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.7', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;

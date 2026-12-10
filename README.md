@@ -99,6 +99,13 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
 
+## v1.3.7 — PDF embeds fixed for real browsers
+
+- **Binary-safe PDF bytes**: the frame now receives the exact file bytes (the old string decode UTF-8 re-encoded bytes ≥ 0x80 and corrupted the file — blank frame).
+- **No-plugin fallback**: webviews without a PDF plugin get a card with Open / Save instead of a white frame.
+- **Tolerant `:::pdf` parsing**: one-line form and closer with trailing text both work.
+- **Page-level PDF drop** explains to drop media into the editor instead of "No .md files found".
+
 ## v1.3.6 — Clean autocomplete, PDF embeds that render
 
 - **Autocomplete**: frequency-ranked, shortest-word-first list (typing 'th' → the, than, that); no hint labels, one plain row color, ⇥ Tab title above the box.
