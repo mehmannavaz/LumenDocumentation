@@ -218,18 +218,32 @@
 
       <div class="setting-group-title editor-only">Integrations</div>
       <div class="setting-row editor-only">
-        <div class="setting-label"><span>Update &amp; Sync (GitHub)</span></div>
-        <input type="text" class="setting-input" id="syncRepo" placeholder="owner/repository" aria-label="GitHub repository" style="margin-bottom: 8px;">
-        <div style="display: flex; gap: 8px;">
-          <input type="text" class="setting-input" id="syncBranch" placeholder="main" aria-label="Branch" style="max-width: 110px;">
-          <input type="text" class="setting-input" id="syncPath" placeholder="lumen-data.json" aria-label="File path" style="flex: 1;">
+        <div class="setting-label"><span>Publish &amp; Sync (GitHub)</span></div>
+        <div class="sync-token">
+          <input type="password" class="setting-input" id="syncToken" placeholder="GitHub token - paste it here" aria-label="GitHub token" autocomplete="off" spellcheck="false">
+          <button class="btn" type="button" id="syncTokenEye" aria-pressed="false" aria-label="Show the token">Show</button>
         </div>
-        <input type="password" class="setting-input" id="syncToken" placeholder="Token (optional — for private repos)" aria-label="Token" autocomplete="off" style="margin-top: 8px;">
-        <label class="setting-check"><input type="checkbox" id="syncAuto"> Check for updates automatically on open</label>
-        <div class="btn-row" style="margin-top: 10px;">
-          <button class="btn btn-primary" id="syncCheckBtn" type="button">⬇ Check for updates</button>
+        <input type="text" class="setting-input" id="syncRepo" placeholder="owner/repository" aria-label="GitHub repository" autocomplete="off" spellcheck="false">
+        <div class="sync-row">
+          <div class="btn-row seg" role="group" aria-label="Repository visibility">
+            <button class="btn" type="button" data-sync-visibility="public" aria-pressed="true">Public</button>
+            <button class="btn" type="button" data-sync-visibility="private" aria-pressed="false">Private</button>
+          </div>
+          <label class="setting-check sync-pages"><input type="checkbox" id="syncPages"> Publish as a GitHub&nbsp;Pages site</label>
         </div>
-        <div class="setting-hint" id="syncStatus">Fetches a lumen-data.json (or exported .html / .md) from your repo and saves it locally. The token stays in this browser only — use a fine-grained, read-only token.</div>
+        <div class="btn-row sync-actions">
+          <button class="btn btn-primary" id="syncPublishBtn" type="button">Publish to GitHub</button>
+          <button class="btn" id="syncCheckBtn" type="button">Check for updates</button>
+        </div>
+        <div class="setting-hint" id="syncStatus" role="status" aria-live="polite">One click creates the repository, uploads this documentation (index.html + lumen-data.json) and switches on GitHub Pages.</div>
+        <div class="sync-result" id="syncResult"></div>
+        <details class="sync-advanced">
+          <summary>Advanced</summary>
+          <label class="sync-field">Branch for update checks<input type="text" class="setting-input" id="syncBranch" placeholder="main" autocomplete="off"></label>
+          <label class="sync-field">File for update checks<input type="text" class="setting-input" id="syncPath" placeholder="lumen-data.json" autocomplete="off"></label>
+          <label class="setting-check"><input type="checkbox" id="syncAuto"> Check for updates automatically when the page opens</label>
+        </details>
+        <div class="setting-hint">Needs a fine-grained token from <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a>: repository access <b>All repositories</b>, account permission <b>Repository creation</b>, repository permissions <b>Contents</b> and <b>Pages</b> (read &amp; write). The token stays in this browser and is never written into the published files.</div>
       </div>
       <div class="setting-row editor-only">
         <div class="setting-label"><span>AI assist (optional)</span></div>

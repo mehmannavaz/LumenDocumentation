@@ -2008,6 +2008,7 @@ body.reading-mode .reading-exit { display: inline-flex; }
   .hint { display: none; }
   .tb-btn { min-width: 40px; height: 38px; }
   .tour-btn { width: 40px; height: 40px; }
+  .tour-jump { width: 72px; height: 40px; }
   .tour-dot { width: 12px; height: 12px; }
   .tour-dots { gap: 8px; }
   .dropdown-close { width: 32px; height: 32px; }
@@ -2277,8 +2278,7 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
 .tour-jump-bad { border-color: var(--c-danger) !important; color: var(--c-danger); }
 .tour-controls { display: flex; align-items: center; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .tour-jump {
-.tour-jump {
-  width: 64px; padding: 4px 8px; font-size: 12.5px; text-align: center;
+  width: 64px; height: 30px; padding: 0 6px; font-size: 12.5px; line-height: 1; text-align: center;
   border-radius: 6px; border: 1px solid var(--border, #262b36);
   background: var(--bg, #0b0d12); color: inherit; outline: none;
 }
@@ -2310,7 +2310,7 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
 
 /* suggestion list in the editor — ONE ⇥ Tab title above the box;
    rows are plain text, selection changes no colors (v1.3.5) */
-.editor-write { position: relative; }
+.write-pane { position: relative; }
 .ap-ghost {
   position: absolute; z-index: 30; display: none;
   background: var(--bg-elevated, #18181d);
@@ -2332,6 +2332,7 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
   font: inherit; text-align: start; cursor: pointer; white-space: nowrap;
 }
 .ap-item:hover { background: var(--bg-hover, #1f1f26); }
+.ap-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ap-hint { color: var(--text-muted, #6e6e76); font-size: 11px; margin-inline-start: auto; flex: none; }
 
 /* curl runner: an action bar (Run + Copy) above the command (v1.3.5) */
@@ -2367,3 +2368,31 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
 .markdown .katex { direction: ltr; unicode-bidi: isolate; }
 [dir="rtl"] .katex, [dir="rtl"] .katex .base { direction: ltr; unicode-bidi: isolate; }
 [dir="rtl"] .katex .mord, [dir="rtl"] .katex .mbin, [dir="rtl"] .katex .mrel { unicode-bidi: isolate; }
+
+/* ---------- Publish & Sync (GitHub) — v1.3.8 ---------- */
+.sync-token { display: flex; gap: 8px; margin-bottom: 8px; }
+.sync-token .setting-input { flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+.sync-token .btn { flex-shrink: 0; }
+#syncRepo { margin-bottom: 10px; }
+.sync-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.sync-row .setting-check { margin-top: 0; }
+.sync-actions { margin-top: 12px; }
+.btn[disabled] { opacity: 0.65; cursor: progress; }
+.btn.is-busy::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-inline-end: 8px; vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: syncSpin 0.8s linear infinite; }
+@keyframes syncSpin { to { transform: rotate(360deg); } }
+.setting-hint.is-ok { color: var(--c-success); }
+.setting-hint.is-err { color: var(--c-danger); }
+.sync-result { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-input); }
+.sync-result:empty { display: none; }
+.sync-links { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sync-links a { color: var(--accent-text); text-decoration: none; word-break: break-all; }
+.sync-links a:hover { text-decoration: underline; }
+.sync-build { color: var(--text-muted); }
+.sync-links a.is-live .sync-build { color: var(--c-success); }
+.sync-links a.is-errored .sync-build { color: var(--c-danger); }
+.sync-advanced { margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+.sync-advanced summary { cursor: pointer; user-select: none; width: fit-content; }
+.sync-advanced[open] summary { margin-bottom: 10px; }
+.sync-field { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--text-body); }
+.sync-field .setting-input { flex: 1; min-width: 0; }
+.setting-row .setting-hint a { color: var(--accent-text); }

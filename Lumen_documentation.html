@@ -2019,6 +2019,7 @@ body.reading-mode .reading-exit { display: inline-flex; }
   .hint { display: none; }
   .tb-btn { min-width: 40px; height: 38px; }
   .tour-btn { width: 40px; height: 40px; }
+  .tour-jump { width: 72px; height: 40px; }
   .tour-dot { width: 12px; height: 12px; }
   .tour-dots { gap: 8px; }
   .dropdown-close { width: 32px; height: 32px; }
@@ -2288,8 +2289,7 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
 .tour-jump-bad { border-color: var(--c-danger) !important; color: var(--c-danger); }
 .tour-controls { display: flex; align-items: center; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .tour-jump {
-.tour-jump {
-  width: 64px; padding: 4px 8px; font-size: 12.5px; text-align: center;
+  width: 64px; height: 30px; padding: 0 6px; font-size: 12.5px; line-height: 1; text-align: center;
   border-radius: 6px; border: 1px solid var(--border, #262b36);
   background: var(--bg, #0b0d12); color: inherit; outline: none;
 }
@@ -2321,7 +2321,7 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
 
 /* suggestion list in the editor — ONE ⇥ Tab title above the box;
    rows are plain text, selection changes no colors (v1.3.5) */
-.editor-write { position: relative; }
+.write-pane { position: relative; }
 .ap-ghost {
   position: absolute; z-index: 30; display: none;
   background: var(--bg-elevated, #18181d);
@@ -2343,6 +2343,7 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
   font: inherit; text-align: start; cursor: pointer; white-space: nowrap;
 }
 .ap-item:hover { background: var(--bg-hover, #1f1f26); }
+.ap-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ap-hint { color: var(--text-muted, #6e6e76); font-size: 11px; margin-inline-start: auto; flex: none; }
 
 /* curl runner: an action bar (Run + Copy) above the command (v1.3.5) */
@@ -2378,6 +2379,34 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
 .markdown .katex { direction: ltr; unicode-bidi: isolate; }
 [dir="rtl"] .katex, [dir="rtl"] .katex .base { direction: ltr; unicode-bidi: isolate; }
 [dir="rtl"] .katex .mord, [dir="rtl"] .katex .mbin, [dir="rtl"] .katex .mrel { unicode-bidi: isolate; }
+
+/* ---------- Publish & Sync (GitHub) — v1.3.8 ---------- */
+.sync-token { display: flex; gap: 8px; margin-bottom: 8px; }
+.sync-token .setting-input { flex: 1; min-width: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+.sync-token .btn { flex-shrink: 0; }
+#syncRepo { margin-bottom: 10px; }
+.sync-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+.sync-row .setting-check { margin-top: 0; }
+.sync-actions { margin-top: 12px; }
+.btn[disabled] { opacity: 0.65; cursor: progress; }
+.btn.is-busy::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-inline-end: 8px; vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: syncSpin 0.8s linear infinite; }
+@keyframes syncSpin { to { transform: rotate(360deg); } }
+.setting-hint.is-ok { color: var(--c-success); }
+.setting-hint.is-err { color: var(--c-danger); }
+.sync-result { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-input); }
+.sync-result:empty { display: none; }
+.sync-links { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sync-links a { color: var(--accent-text); text-decoration: none; word-break: break-all; }
+.sync-links a:hover { text-decoration: underline; }
+.sync-build { color: var(--text-muted); }
+.sync-links a.is-live .sync-build { color: var(--c-success); }
+.sync-links a.is-errored .sync-build { color: var(--c-danger); }
+.sync-advanced { margin-top: 10px; font-size: 12px; color: var(--text-muted); }
+.sync-advanced summary { cursor: pointer; user-select: none; width: fit-content; }
+.sync-advanced[open] summary { margin-bottom: 10px; }
+.sync-field { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--text-body); }
+.sync-field .setting-input { flex: 1; min-width: 0; }
+.setting-row .setting-hint a { color: var(--accent-text); }
 </style>
 </head>
 <body>
@@ -2599,18 +2628,32 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
 
       <div class="setting-group-title editor-only">Integrations</div>
       <div class="setting-row editor-only">
-        <div class="setting-label"><span>Update &amp; Sync (GitHub)</span></div>
-        <input type="text" class="setting-input" id="syncRepo" placeholder="owner/repository" aria-label="GitHub repository" style="margin-bottom: 8px;">
-        <div style="display: flex; gap: 8px;">
-          <input type="text" class="setting-input" id="syncBranch" placeholder="main" aria-label="Branch" style="max-width: 110px;">
-          <input type="text" class="setting-input" id="syncPath" placeholder="lumen-data.json" aria-label="File path" style="flex: 1;">
+        <div class="setting-label"><span>Publish &amp; Sync (GitHub)</span></div>
+        <div class="sync-token">
+          <input type="password" class="setting-input" id="syncToken" placeholder="GitHub token - paste it here" aria-label="GitHub token" autocomplete="off" spellcheck="false">
+          <button class="btn" type="button" id="syncTokenEye" aria-pressed="false" aria-label="Show the token">Show</button>
         </div>
-        <input type="password" class="setting-input" id="syncToken" placeholder="Token (optional — for private repos)" aria-label="Token" autocomplete="off" style="margin-top: 8px;">
-        <label class="setting-check"><input type="checkbox" id="syncAuto"> Check for updates automatically on open</label>
-        <div class="btn-row" style="margin-top: 10px;">
-          <button class="btn btn-primary" id="syncCheckBtn" type="button">⬇ Check for updates</button>
+        <input type="text" class="setting-input" id="syncRepo" placeholder="owner/repository" aria-label="GitHub repository" autocomplete="off" spellcheck="false">
+        <div class="sync-row">
+          <div class="btn-row seg" role="group" aria-label="Repository visibility">
+            <button class="btn" type="button" data-sync-visibility="public" aria-pressed="true">Public</button>
+            <button class="btn" type="button" data-sync-visibility="private" aria-pressed="false">Private</button>
+          </div>
+          <label class="setting-check sync-pages"><input type="checkbox" id="syncPages"> Publish as a GitHub&nbsp;Pages site</label>
         </div>
-        <div class="setting-hint" id="syncStatus">Fetches a lumen-data.json (or exported .html / .md) from your repo and saves it locally. The token stays in this browser only — use a fine-grained, read-only token.</div>
+        <div class="btn-row sync-actions">
+          <button class="btn btn-primary" id="syncPublishBtn" type="button">Publish to GitHub</button>
+          <button class="btn" id="syncCheckBtn" type="button">Check for updates</button>
+        </div>
+        <div class="setting-hint" id="syncStatus" role="status" aria-live="polite">One click creates the repository, uploads this documentation (index.html + lumen-data.json) and switches on GitHub Pages.</div>
+        <div class="sync-result" id="syncResult"></div>
+        <details class="sync-advanced">
+          <summary>Advanced</summary>
+          <label class="sync-field">Branch for update checks<input type="text" class="setting-input" id="syncBranch" placeholder="main" autocomplete="off"></label>
+          <label class="sync-field">File for update checks<input type="text" class="setting-input" id="syncPath" placeholder="lumen-data.json" autocomplete="off"></label>
+          <label class="setting-check"><input type="checkbox" id="syncAuto"> Check for updates automatically when the page opens</label>
+        </details>
+        <div class="setting-hint">Needs a fine-grained token from <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a>: repository access <b>All repositories</b>, account permission <b>Repository creation</b>, repository permissions <b>Contents</b> and <b>Pages</b> (read &amp; write). The token stays in this browser and is never written into the published files.</div>
       </div>
       <div class="setting-row editor-only">
         <div class="setting-label"><span>AI assist (optional)</span></div>
@@ -3178,13 +3221,14 @@ const Lumen = (() => {
       compressImages: true,     // downscale large images on upload
       dateOrder: 'auto',        // D/M vs M/D for ambiguous dates like 12/10/2026
       dates: true,              // recognise dates in page text (v1.3)
-      sync: { repo: '', branch: 'main', path: 'lumen-data.json', token: '', auto: false },
+      // v1.3.8 — private / pages / publishedAt drive the one-click publish; the token never leaves this browser
+      sync: { repo: '', branch: 'main', path: 'lumen-data.json', token: '', auto: false, private: false, pages: true, publishedAt: '' },
       ai: { endpoint: '', model: '', key: '' },
     },
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.7',
+      version: '1.3.8',
       author: '',
       icon: '✦',
     },
@@ -5581,7 +5625,17 @@ const Lumen = (() => {
       content: p.content || '',
     }));
     const docMeta = { ...state.doc };
-    const settingsToEmbed = { ...state.settings };
+    // v1.3.8 — secrets never leave this browser: the GitHub token and the AI
+    // key are stripped from every exported (and published) copy. The rest of
+    // the sync settings travel along, so a published page knows which
+    // repository to check for updates.
+    const settingsToEmbed = {
+      ...state.settings,
+      sync: { ...state.settings.sync },
+      ai: { ...state.settings.ai },
+    };
+    delete settingsToEmbed.sync.token;
+    delete settingsToEmbed.ai.key;
     const fileStoreToEmbed = { ...fileStore };
 
     // IMPORTANT: escape any literal closing-script sequence inside the JSON
@@ -6717,6 +6771,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   // this document, and a spelling fix when the word looks misspelled.
   let apSuggestion = null;   // { start, end, insert, label }
   let apItems = [];          // [{ start, end, insert, label, kind, hint }]
+  let apCaret = null;        // caret x/y from the textarea's corner, unscrolled
   let apIndex = 0;           // highlighted row
   let apApplied = -1;        // row already applied (Tab cycling); -1 = none
   let apAnchor = null;       // where the last Tab inserted, so a second
@@ -6820,7 +6875,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if (!apItems.length) { ghost.classList.remove('show'); ghost.innerHTML = ''; return; }
     // measure caret position for the suggestion list
     const mirror = buildCaretMirror(ta);
-    const caret = mirror.caretPos(ta.selectionStart);
+    apCaret = mirror.caretPos(ta.selectionStart);
     // ONE ⇥ Tab title above the box — the rows themselves stay plain
     ghost.innerHTML = '<div class="ap-title">⇥ Tab</div>' + apItems.map((it, i) =>
       '<button type="button" class="ap-item" data-i="' + i + '">' +
@@ -6829,9 +6884,34 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     ghost.querySelectorAll('.ap-item').forEach(btn => {
       btn.addEventListener('mousedown', (e) => { e.preventDefault(); apIndex = +btn.dataset.i; acceptAutoPattern(); });
     });
-    ghost.style.left = Math.max(0, Math.min(caret.x, ta.clientWidth - 260)) + 'px';
-    ghost.style.top = (caret.y + 20) + 'px';
+    placeAutoPatternList();
+  }
+
+  // the list floats next to the caret.  caret x/y count from the textarea's top-left
+  // corner (unscrolled), so scrolling and the textarea's own place inside its pane
+  // are added here.  Runs again on scroll / resize, and while the editor is still
+  // settling into place after it opens.
+  function placeAutoPatternList() {
+    const ta = $('#editorText');
+    const ghost = $('#apGhost');
+    if (!ta || !ghost || !apCaret || !apItems.length) return;
+    // shown first: a display:none box has no offset parent to measure against
+    ghost.style.left = '0px';
+    ghost.style.top = '0px';
     ghost.classList.add('show');
+    const taRect = ta.getBoundingClientRect();
+    const parent = ghost.offsetParent;
+    const pr = parent ? parent.getBoundingClientRect() : { left: 0, top: 0 };
+    const ox = taRect.left - pr.left - (parent ? parent.clientLeft : 0);
+    const oy = taRect.top - pr.top - (parent ? parent.clientTop : 0);
+    const gw = ghost.offsetWidth, gh = ghost.offsetHeight;
+    const line = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+    const cx = apCaret.x - ta.scrollLeft, cy = apCaret.y - ta.scrollTop;
+    ghost.style.left = Math.max(0, Math.min(cx + ox, ta.clientWidth - gw - 4)) + 'px';
+    // under the caret line, or above it when that line is at the bottom edge
+    const below = cy + line + 4;
+    const top = (below + gh > ta.clientHeight && cy >= gh + 4) ? cy - gh - 4 : below;
+    ghost.style.top = (top + oy) + 'px';
   }
 
   function apMove(delta) {
@@ -6846,12 +6926,14 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     let mirror = ta.__caretMirror;
     if (!mirror) {
       mirror = document.createElement('div');
-      mirror.style.cssText = 'position:absolute;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;top:0;left:0;overflow:hidden;pointer-events:none;';
+      mirror.style.cssText = 'position:absolute;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;top:0;left:0;overflow:hidden;pointer-events:none;box-sizing:content-box;';
       document.body.appendChild(mirror);
       ta.__caretMirror = mirror;
     }
     const cs = getComputedStyle(ta);
     ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingLeft', 'paddingRight', 'paddingBottom', 'width', 'borderWidth'].forEach(p => { try { mirror.style[p] = cs[p]; } catch (e) {} });
+    // same content width as the textarea, so long lines wrap at the same word
+    mirror.style.width = (ta.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth)) + 'px';
     return {
       caretPos: (caretIdx) => {
         const v = ta.value;
@@ -6859,9 +6941,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
         const marker = document.createElement('span');
         marker.textContent = v.slice(caretIdx) ? v.slice(caretIdx, caretIdx + 1) : 'x';
         mirror.appendChild(marker);
-        const taRect = ta.getBoundingClientRect();
         const mRect = marker.getBoundingClientRect();
-        return { x: mRect.left - taRect.left, y: mRect.top - taRect.top };
+        // the mirror sits at the page origin and copies the textarea's padding and
+        // border, so distances are taken from the mirror itself.  The mirror never
+        // scrolls, so this is the caret's place in the unscrolled text.
+        const mi = mirror.getBoundingClientRect();
+        return { x: mRect.left - mi.left, y: mRect.top - mi.top };
       }
     };
   }
@@ -7552,43 +7637,157 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     el.classList.toggle('net-online', online);
   }
 
-  // -------- GitHub sync / update system --------
-  // Pulls a newer documentation (lumen-data.json, an exported HTML, or a .md
-  // file) from a GitHub repo — optionally with a token for private repos —
-  // and saves it locally in the browser. This is the "update system".
+  // -------- GitHub publish + update system --------
+  // Two jobs, one set of settings (state.settings.sync):
+  //   publishToGitHub() — the one-click install: check the token, create the
+  //     repository when it is missing, upload the standalone page (index.html),
+  //     the data file (lumen-data.json) and .nojekyll, then switch on Pages.
+  //   checkForUpdates() — pull a newer lumen-data.json (or an exported .html /
+  //     .md file) from the repository and apply it locally.
+  // The token lives in this browser's localStorage only and is removed from
+  // every export (see exportSingleHTMLCore).
+  const PUBLISH_FILE = 'lumen-data.json';
+  const PAGES_POLL_MS = 4000;
+  const PAGES_POLL_TRIES = 12;
+
+  // Content signature of a documentation: a hash over the page text. (The
+  // older length-based one could not tell two equally long edits apart and
+  // treated every re-publish as a change.)
+  function hashString(s) {
+    let h1 = 0x811c9dc5, h2 = 0x9dc5811c;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193);
+      h2 = Math.imul(h2 ^ c, 0x5bd1e995);
+      h2 ^= h2 >>> 15;
+    }
+    return (h1 >>> 0).toString(36) + '-' + (h2 >>> 0).toString(36);
+  }
+
   function syncSignature(data) {
-    if (!data) return '';
-    return JSON.stringify({
-      n: (data.pages || []).length,
-      v: (data.doc && data.doc.version) || '',
-      at: data.exportedAt || '',
-      ids: (data.pages || []).map(p => p.id + ':' + (p.content || '').length),
-    });
+    if (!data) return { pages: '', doc: '' };
+    return {
+      pages: hashString(JSON.stringify((data.pages || []).map(pg => [pg.id, pg.title || '', pg.content || '']))),
+      doc: (data.doc && data.doc.version) || '',
+    };
+  }
+
+  // Plain-language text for a GitHub API error. The token is never part of it.
+  function ghErrorText(status, j) {
+    const detail = [j && j.message].concat(((j && j.errors) || []).map(e => e && e.message)).filter(Boolean).join(' - ');
+    if (status === 401) return 'GitHub rejected the token - it is incomplete, expired or revoked. Paste it again.';
+    if (status === 403 && /rate limit/i.test(detail)) return 'GitHub rate limit reached - try again in a few minutes.';
+    if (status === 403 && /not accessible|permission/i.test(detail)) return 'The token is missing a permission for this step. On GitHub, edit the token: repository permissions "Contents" and "Pages" (read & write), account permission "Repository creation".';
+    if (status === 403) return 'GitHub refused the request' + (detail ? ' (' + detail + ')' : '') + '.';
+    if (status === 404) return 'Not found on GitHub.';
+    if (status === 409) return 'The repository changed at the same moment - publish again.';
+    if (status === 422) return 'GitHub could not accept that' + (detail ? ': ' + detail : '') + '.';
+    return 'GitHub API responded ' + status + (detail ? ' (' + detail + ')' : '') + '.';
+  }
+
+  // One call to the GitHub REST API. Throws an Error whose message is already
+  // readable and carries the HTTP status as .status (so callers can branch on 404).
+  async function ghApi(cfg, method, path, body) {
+    const headers = { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    let r;
+    try {
+      r = await fetch('https://api.github.com' + path, {
+        method, headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch (e) {
+      throw new Error('Cannot reach api.github.com - check the connection (offline, or a content blocker is stopping it).');
+    }
+    let j = {};
+    try { j = await r.json(); } catch (e) { j = {}; }
+    if (!r.ok) {
+      const err = new Error(ghErrorText(r.status, j));
+      err.status = r.status;
+      throw err;
+    }
+    return j;
+  }
+
+  const encodeGitPath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
+
+  // File text through the API. The raw media type works up to 100 MB; the JSON
+  // form of the same call returns an empty content for files over 1 MB.
+  async function ghRawFile(cfg, repo, path, branch) {
+    const url = 'https://api.github.com/repos/' + repo + '/contents/' + encodeGitPath(path) + '?ref=' + encodeURIComponent(branch);
+    let r;
+    try {
+      r = await fetch(url, { headers: { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+    } catch (e) {
+      throw new Error('Cannot reach api.github.com - check the connection (offline, or a content blocker is stopping it).');
+    }
+    if (!r.ok) {
+      let j = {};
+      try { j = await r.json(); } catch (e) { j = {}; }
+      const err = new Error(ghErrorText(r.status, j));
+      err.status = r.status;
+      throw err;
+    }
+    return r.text();
+  }
+
+  function defaultRepoName() {
+    const base = slugify(state.doc.name || '');
+    return (/docs$/.test(base) ? base : base + '-docs') || 'lumen-docs';
+  }
+
+  // "name" (or empty) means "under the account the token belongs to";
+  // "owner/name" is kept as typed.
+  function normalizeRepoName(cfg, login) {
+    const typed = String(cfg.repo || '').trim().replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '');
+    const clean = (s) => s.replace(/^\/+|\/+$/g, '');
+    if (!typed) return login ? { owner: login, name: defaultRepoName() } : null;
+    const slash = typed.indexOf('/');
+    if (slash < 0) return login ? { owner: login, name: typed } : null;
+    return { owner: clean(typed.slice(0, slash)), name: clean(typed.slice(slash + 1)) };
+  }
+
+  // Where GitHub Pages serves a repository: owner.github.io/<repo>/, or just
+  // owner.github.io/ for the special repository named owner.github.io.
+  function pagesSiteUrl(owner, name) {
+    const o = owner.toLowerCase();
+    const userSite = name.toLowerCase() === o + '.github.io';
+    return 'https://' + o + '.github.io/' + (userSite ? '' : name + '/');
+  }
+
+  // UTF-8 text -> base64 without building one huge argument list
+  function base64Utf8(text) {
+    const bytes = new TextEncoder().encode(text);
+    let bin = '';
+    const STEP = 0x8000;
+    for (let i = 0; i < bytes.length; i += STEP) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + STEP));
+    return btoa(bin);
   }
 
   async function fetchRemoteDoc(cfg) {
-    const path = (cfg.path || 'lumen-data.json').replace(/^\/+/, '');
+    const path = (cfg.path || PUBLISH_FILE).replace(/^\/+/, '');
     const branch = cfg.branch || 'main';
     let text;
     if (cfg.token) {
-      const api = `https://api.github.com/repos/${cfg.repo}/contents/${encodeURI(path)}?ref=${encodeURIComponent(branch)}&t=${Date.now()}`;
-      const r = await fetch(api, { headers: { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json' } });
-      if (!r.ok) throw new Error('GitHub API responded ' + r.status);
-      const j = await r.json();
-      // GitHub returns base64 with newlines; decode for UTF-8 safety
-      const bin = atob(j.content.replace(/\n/g, ''));
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      text = new TextDecoder().decode(bytes);
+      text = await ghRawFile(cfg, cfg.repo, path, branch);
     } else {
-      const raw = `https://raw.githubusercontent.com/${cfg.repo}/${branch}/${path}?t=${Date.now()}`;
-      const r = await fetch(raw);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      let r;
+      try {
+        r = await fetch(`https://raw.githubusercontent.com/${cfg.repo}/${branch}/${encodeGitPath(path)}?t=${Date.now()}`);
+      } catch (e) {
+        throw new Error('Cannot reach raw.githubusercontent.com - check the connection.');
+      }
+      if (!r.ok) {
+        const err = new Error('Not found on GitHub.');
+        err.status = r.status;
+        throw err;
+      }
       text = await r.text();
     }
     // Parse by file type
     if (/\.json$/i.test(path)) {
-      const data = JSON.parse(text);
+      let data;
+      try { data = JSON.parse(text); } catch (e) { throw new Error('The file on GitHub is not valid JSON.'); }
       if (!data.pages) throw new Error('JSON has no pages array (use a Lumen JSON export)');
       return data;
     }
@@ -7601,7 +7800,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       const title = path.split('/').pop().replace(/\.md$/i, '');
       return { pages: [{ id: slugify(title), title, section: 'Synced', icon: '📄', tags: [], dir: state.settings.dir, content: text }] };
     }
-    throw new Error('Unsupported file type — use .json, .html, or .md');
+    throw new Error('Unsupported file type - use .json, .html, or .md');
   }
 
   function applyRemoteDoc(data) {
@@ -7622,41 +7821,285 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     updateStorageStats();
   }
 
+  // GitHub messages are written to the status line inside the settings panel. A
+  // toast on top of that panel would cover the very text it repeats (worst on a
+  // phone), so it is only shown while the panel is closed.
+  function notifyOutsideSettings(msg, icon) {
+    const sm = $('#settingsModal');
+    if (!sm || !sm.classList.contains('open')) toast(msg, icon);
+  }
+
   async function checkForUpdates(interactive = true) {
     const cfg = state.settings.sync || {};
-    if (!cfg.repo) {
-      if (interactive) { toast('Set up GitHub sync in Settings first', '⚙'); openModal('settingsModal'); }
+    const statusEl = $('#syncStatus');
+    const say = (t) => { if (statusEl) { statusEl.textContent = t; statusEl.className = 'setting-hint'; } };
+    if (!cfg.repo && !cfg.token) {
+      if (interactive) {
+        say('Nothing is published yet. Paste a GitHub token and click "Publish to GitHub" - it creates the repository, uploads this documentation and switches on GitHub Pages.');
+        openModal('settingsModal');
+        // open the panel at the explanation, not at its top
+        if (statusEl && statusEl.scrollIntoView) statusEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
       return;
     }
-    const statusEl = $('#syncStatus');
-    if (statusEl) statusEl.textContent = 'Checking ' + cfg.repo + '…';
+    say('Checking ' + (cfg.repo || 'GitHub') + '…');
     try {
-      const data = await fetchRemoteDoc(cfg);
+      // A name typed without an owner belongs to the token's account
+      let repo = cfg.repo;
+      if (cfg.token && repo && !repo.includes('/')) {
+        try { repo = (await ghApi(cfg, 'GET', '/user')).login + '/' + repo; } catch (e) { /* keep the name as typed */ }
+      }
+      const data = await fetchRemoteDoc({ ...cfg, repo });
       const remoteSig = syncSignature(data);
       const localSig = syncSignature({ pages: state.pages, doc: state.doc });
-      if (remoteSig === localSig) {
-        if (statusEl) statusEl.textContent = '✓ Up to date (' + new Date().toLocaleTimeString() + ')';
-        else if (interactive) toast('You are up to date', '✓');
-        if (interactive && !statusEl) {} // status element always present in settings
-      } else {
-        if (statusEl) statusEl.textContent = 'Update available — ' + (data.pages || []).length + ' pages on ' + (cfg.branch || 'main');
-        if (interactive) {
-          const apply = await uiConfirm({
-            title: 'Apply the updated documentation?',
-            message: `A newer version is available on GitHub (${(data.pages || []).length} pages). It replaces the current pages. Your current state is snapshotted first.`,
-            okLabel: 'Apply update',
-          });
-          if (apply) {            applyRemoteDoc(data);
-            if (statusEl) statusEl.textContent = '✓ Updated ' + new Date().toLocaleTimeString();
-            toast('Documentation updated from GitHub', '⬇');
-          }
-        } else {
-          toast('Update available — Settings → Update & Sync to apply', '⬇');
+      // A data file carries the doc version; an exported .html / .md only has pages
+      const same = remoteSig.pages === localSig.pages && (!data.doc || remoteSig.doc === localSig.doc);
+      if (same) {
+        say('✓ Up to date (' + new Date().toLocaleTimeString() + ')');
+        if (interactive && !statusEl) toast('You are up to date', '✓');
+      } else if (interactive) {
+        const apply = await uiConfirm({
+          title: 'Apply the updated documentation?',
+          message: `A newer version is available on GitHub (${(data.pages || []).length} pages). It replaces the current pages. Your current state is snapshotted first.`,
+          okLabel: 'Apply update',
+        });
+        if (apply) {
+          applyRemoteDoc(data);
+          say('✓ Updated ' + new Date().toLocaleTimeString());
+          toast('Documentation updated from GitHub', '⬇');
         }
+      } else {
+        say('Update available - ' + (data.pages || []).length + ' pages on ' + (cfg.repo || 'GitHub'));
+        toast('Update available - Settings > Publish & Sync > Check for updates', '⬇');
       }
     } catch (e) {
-      if (statusEl) statusEl.textContent = '⚠ ' + e.message;
-      if (interactive) toast('Update check failed: ' + e.message, '⚠');
+      if (e.status === 404) {
+        // Nothing there (yet) - or the token cannot see it. Offer the publish flow.
+        if (interactive && cfg.token) {
+          const go = await uiConfirm({
+            title: 'Publish to GitHub?',
+            message: (cfg.repo || 'That repository') + ' has no ' + (cfg.path || PUBLISH_FILE) + ' yet (or the token cannot see it). Publish this documentation there now? Lumen creates the repository, uploads the site and switches on GitHub Pages.',
+            okLabel: 'Publish',
+          });
+          if (go) return publishToGitHub();
+          say('Cancelled - nothing was published.');
+          return;
+        }
+        const msg = cfg.token
+          ? 'Nothing found for ' + (cfg.repo ? cfg.repo + ' on GitHub' : 'that repository') + ' - check the name, or the token has no access to it (add the repository under "Repository access" in the token settings).'
+          : 'Nothing is published at ' + (cfg.repo ? cfg.repo : 'GitHub') + ' yet. Paste a GitHub token and click "Publish to GitHub" to put it there.';
+        say('⚠ ' + msg);
+        if (interactive) notifyOutsideSettings('Update check failed: ' + escapeHtml(msg), '⚠');
+        return;
+      }
+      say('⚠ ' + e.message);
+      if (interactive) notifyOutsideSettings('Update check failed: ' + escapeHtml(e.message), '⚠');
+    }
+  }
+
+  function showPublishResult(full, siteUrl, siteNote) {
+    const el = $('#syncResult');
+    if (!el) return;
+    const repoUrl = 'https://github.com/' + full;
+    el.innerHTML = '<div class="sync-links">'
+      + '<a href="' + escapeHtml(repoUrl) + '" target="_blank" rel="noopener">' + escapeHtml(full) + ' ↗</a>'
+      + (siteUrl
+        ? '<a id="syncSiteLink" href="' + escapeHtml(siteUrl) + '" target="_blank" rel="noopener">Site: '
+          + escapeHtml(siteUrl.replace(/^https?:\/\//, '')) + ' <span class="sync-build">(building…)</span></a>'
+        : '')
+      + '</div>'
+      + (siteNote ? '<div class="setting-hint">' + escapeHtml(siteNote) + '</div>' : '');
+  }
+
+  // The first Pages build takes a minute or two: watch it so the site link can
+  // say when the site is really up.
+  async function watchPagesBuild(cfg, full) {
+    const link = $('#syncSiteLink');
+    if (!link) return;
+    for (let i = 0; i < PAGES_POLL_TRIES; i++) {
+      await new Promise(r => setTimeout(r, PAGES_POLL_MS));
+      if (!$('#syncSiteLink')) return;                 // panel was re-rendered
+      let site;
+      try { site = await ghApi(cfg, 'GET', '/repos/' + full + '/pages'); } catch (e) { return; }
+      const build = link.querySelector('.sync-build');
+      if (site.status === 'built' && build) {
+        build.textContent = 'live';
+        link.classList.add('is-live');
+        return;
+      }
+      if (site.status === 'errored' && build) {
+        build.textContent = 'build failed - see the Pages settings of the repository';
+        link.classList.add('is-errored');
+        return;
+      }
+    }
+    const build = link.querySelector('.sync-build');
+    if (build) build.textContent = 'may take a few minutes';
+  }
+
+  async function publishToGitHub() {
+    const cfg = state.settings.sync;
+    const statusEl = $('#syncStatus');
+    const resultEl = $('#syncResult');
+    const btn = $('#syncPublishBtn');
+    const say = (text, kind) => {
+      if (statusEl) { statusEl.textContent = text; statusEl.className = 'setting-hint' + (kind ? ' is-' + kind : ''); }
+    };
+    const notify = notifyOutsideSettings;
+    const fail = (e) => {
+      const msg = e && e.message ? e.message : String(e);
+      say('⚠ ' + msg, 'err');
+      notify('Publishing failed: ' + escapeHtml(msg), '⚠');
+    };
+
+    // Read the fields directly: a paste followed by a quick click must not wait
+    // for the debounced autosave.
+    const tokenEl = $('#syncToken');
+    if (tokenEl) cfg.token = tokenEl.value.trim();
+    const repoEl = $('#syncRepo');
+    if (repoEl) cfg.repo = repoEl.value.trim();
+    if (!cfg.token) {
+      say('Paste a GitHub token first - then one click creates the repository, uploads this documentation and switches on GitHub Pages.');
+      notifyOutsideSettings('Paste a GitHub token first', '⚙');
+      if (tokenEl) tokenEl.focus();
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
+    try {
+      // 1) The token -> the account it belongs to
+      say('1/4 Checking the token…');
+      const me = await ghApi(cfg, 'GET', '/user');
+      const parsed = normalizeRepoName(cfg, me.login);
+      if (!parsed || !parsed.name) throw new Error('Type a repository name (letters, digits, "-", "_" or ".").');
+      const owner = parsed.owner, name = parsed.name;
+      if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(name)) {
+        throw new Error('Repository names may only contain letters, digits, "-", "_" and "."');
+      }
+      const full = owner + '/' + name;
+      const api = '/repos/' + full;
+
+      // 2) Use the repository, or create it
+      let repo = null, created = false;
+      say('2/4 Opening ' + full + '…');
+      try { repo = await ghApi(cfg, 'GET', api); }
+      catch (e) { if (e.status !== 404) throw e; }
+      if (!repo) {
+        say('2/4 Creating ' + full + '…');
+        const payload = {
+          name,
+          description: state.doc.description || (state.doc.name || 'Documentation') + ' - published with Lumen',
+          private: !!cfg.private,
+          auto_init: false,
+        };
+        try {
+          repo = owner === me.login
+            ? await ghApi(cfg, 'POST', '/user/repos', payload)
+            : await ghApi(cfg, 'POST', '/orgs/' + owner + '/repos', payload);
+          created = true;
+        } catch (e) {
+          if (e.status === 422 && /already exists/i.test(e.message)) {
+            throw new Error(full + ' already exists, but this token cannot see it. On GitHub, edit the token and add the repository under "Repository access" - or type another name.');
+          }
+          if (e.status === 403 || e.status === 404) {
+            throw new Error('The token cannot create ' + full + '. On GitHub, edit the token and enable the account permission "Repository creation" (All repositories for a private one) - or create the repository yourself and publish again.');
+          }
+          throw e;
+        }
+      }
+      const branch = repo.default_branch || 'main';
+
+      // A repository that already holds other content: never replace a page
+      // that was not published by Lumen without asking.
+      if (!created) {
+        let names = [];
+        try {
+          const listing = await ghApi(cfg, 'GET', api + '/contents?ref=' + encodeURIComponent(branch));
+          names = Array.isArray(listing) ? listing.map(f => f.name) : [];
+        } catch (e) { if (e.status !== 404) throw e; }   // 404 = empty repository
+        if (names.includes('index.html') && !names.includes(PUBLISH_FILE)) {
+          const ok = await uiConfirm({
+            title: 'Replace the existing index.html?',
+            message: full + ' already has an index.html that was not published by Lumen. Publishing replaces it and adds lumen-data.json and .nojekyll - every other file is left alone.',
+            okLabel: 'Replace and publish',
+            danger: true,
+          });
+          if (!ok) { say('Cancelled - nothing was changed.'); return; }
+        }
+      }
+
+      // The published page records where it came from, so it can check for updates
+      Object.assign(cfg, { repo: full, branch, path: PUBLISH_FILE });
+      save();
+      if (repoEl) repoEl.value = full;
+
+      // 3) Upload the three files
+      const exportedAt = new Date().toISOString();
+      const html = exportSingleHTMLCore(true);
+      if (!html) throw new Error('Could not build the standalone page.');
+      const data = JSON.stringify({
+        pages: state.pages, bookmarks: state.bookmarks, annotations: state.annotations,
+        doc: state.doc, fileStore, version: 1, exportedAt,
+      }, null, 2);
+      const files = [
+        { path: 'index.html', text: html },
+        { path: PUBLISH_FILE, text: data },
+        { path: '.nojekyll', text: '\n' },   // serve the page as-is: no Jekyll build (one line feed, so the upload does not depend on how the API treats empty content)
+      ];
+      const message = (created ? 'Publish ' : 'Update ') + (state.doc.name || 'documentation') + ' with Lumen';
+      for (let i = 0; i < files.length; i++) {
+        say('3/4 Uploading ' + files[i].path + ' (' + (i + 1) + '/' + files.length + ')…');
+        const fileApi = api + '/contents/' + encodeGitPath(files[i].path);
+        let sha;
+        try { sha = (await ghApi(cfg, 'GET', fileApi + '?ref=' + encodeURIComponent(branch))).sha; }
+        catch (e) { if (e.status !== 404) throw e; }
+        await ghApi(cfg, 'PUT', fileApi, { message, content: base64Utf8(files[i].text), branch, ...(sha ? { sha } : {}) });
+      }
+
+      // 4) GitHub Pages
+      let site = null, siteNote = '';
+      if (cfg.pages) {
+        say('4/4 Switching on GitHub Pages…');
+        try {
+          try { site = await ghApi(cfg, 'GET', api + '/pages'); }
+          catch (e) { if (e.status !== 404) throw e; }
+          if (!site) site = await ghApi(cfg, 'POST', api + '/pages', { build_type: 'legacy', source: { branch, path: '/' } });
+        } catch (e) {
+          siteNote = 'The files are online, but GitHub Pages was not switched on'
+            + (e.status === 403 ? ' - the token needs the "Pages" permission (read & write).' : ' (' + e.message + ')')
+            + (repo.private ? ' Note: GitHub Pages on a private repository needs a paid GitHub plan.' : '')
+            + ' You can also enable it at github.com/' + full + '/settings/pages (source: ' + branch + ', folder /).';
+        }
+      }
+      // Link the site only when GitHub Pages is really on for this repository
+      const siteUrl = site ? (site.html_url || pagesSiteUrl(owner, name)) : '';
+
+      // 5) Remember and report
+      Object.assign(cfg, { publishedAt: exportedAt, siteUrl });
+      save();
+      syncPublishedState();
+      say('✓ ' + (created ? 'Published - created ' : 'Updated ') + full + ' (' + files.length + ' files)', 'ok');
+      showPublishResult(full, siteUrl, siteNote);
+      // on a phone the result box sits below the fold: bring the links into view
+      const resultEl = $('#syncResult');
+      if (resultEl && resultEl.scrollIntoView) resultEl.scrollIntoView({ block: 'end', behavior: 'smooth' });
+      if (site) watchPagesBuild(cfg, full);
+      notify(created ? 'Published to GitHub: ' + escapeHtml(full) : 'GitHub repository updated', '✓');
+    } catch (e) {
+      fail(e);
+    } finally {
+      if (btn) { btn.disabled = false; btn.classList.remove('is-busy'); }
+    }
+  }
+
+  // Reflect the stored publish state in the panel (button label, last result)
+  function syncPublishedState() {
+    const cfg = state.settings.sync || {};
+    const btn = $('#syncPublishBtn');
+    if (btn) btn.textContent = cfg.publishedAt && cfg.repo ? 'Push changes to GitHub' : 'Publish to GitHub';
+    if (cfg.publishedAt && cfg.repo && $('#syncResult') && !$('#syncResult').childElementCount) {
+      showPublishResult(cfg.repo, cfg.siteUrl || '', '');
+      const build = $('#syncResult .sync-build');
+      if (build) build.remove();
     }
   }
 
@@ -8533,7 +8976,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.7', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.8', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -8592,10 +9035,11 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       autoPat.addEventListener('change', (e) => { state.settings.autoPattern = e.target.checked; save(); toast(e.target.checked ? 'Auto-pattern on' : 'Auto-pattern off', e.target.checked ? '✨' : '⏸'); });
     }
 
-    // Sync (update system)
+    // Sync / publish (update system)
     const syncRepo = $('#syncRepo');
     if (syncRepo) {
       syncRepo.value = state.settings.sync.repo || '';
+      syncRepo.placeholder = defaultRepoName() + '  (owner/repository, or just a name under your own account)';
       syncRepo.addEventListener('input', debounce((e) => { state.settings.sync.repo = e.target.value.trim(); save(); }, 300));
     }
     const syncBranch = $('#syncBranch');
@@ -8613,11 +9057,39 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       syncToken.value = state.settings.sync.token || '';
       syncToken.addEventListener('input', debounce((e) => { state.settings.sync.token = e.target.value.trim(); save(); }, 300));
     }
-    const syncAuto = $('#syncAuto');
-    if (syncAuto) {
-      syncAuto.checked = !!state.settings.sync.auto;
-      syncAuto.addEventListener('change', (e) => { state.settings.sync.auto = e.target.checked; save(); });
+    // Show / hide the token (a paste is easy to get wrong blind)
+    const syncEye = $('#syncTokenEye');
+    if (syncEye && syncToken) {
+      syncEye.addEventListener('click', () => {
+        const show = syncToken.type === 'password';
+        syncToken.type = show ? 'text' : 'password';
+        syncEye.textContent = show ? 'Hide' : 'Show';
+        syncEye.setAttribute('aria-pressed', String(show));
+        syncEye.setAttribute('aria-label', show ? 'Hide the token' : 'Show the token');
+        syncToken.focus();
+      });
     }
+    const syncVisBtns = $$('[data-sync-visibility]');
+    const paintSyncVis = () => syncVisBtns.forEach(b => b.setAttribute('aria-pressed', String((b.dataset.syncVisibility === 'private') === !!state.settings.sync.private)));
+    syncVisBtns.forEach(b => b.addEventListener('click', () => {
+      state.settings.sync.private = b.dataset.syncVisibility === 'private';
+      // GitHub Pages on a private repository needs a paid plan - do not promise it by default
+      if (state.settings.sync.private && state.settings.sync.pages) {
+        state.settings.sync.pages = false;
+        if ($('#syncPages')) $('#syncPages').checked = false;
+      }
+      paintSyncVis();
+      save();
+    }));
+    paintSyncVis();
+    const syncPages = $('#syncPages');
+    if (syncPages) {
+      syncPages.checked = !!state.settings.sync.pages;
+      syncPages.addEventListener('change', (e) => { state.settings.sync.pages = e.target.checked; save(); });
+    }
+    const syncPublishBtn = $('#syncPublishBtn');
+    if (syncPublishBtn) syncPublishBtn.addEventListener('click', publishToGitHub);
+    syncPublishedState();
     const syncCheckBtn = $('#syncCheckBtn');
     if (syncCheckBtn) syncCheckBtn.addEventListener('click', () => checkForUpdates(true));
 
@@ -8743,6 +9215,11 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     });
     editorText.addEventListener('click', () => refreshAutoPattern());
     editorText.addEventListener('blur', () => setTimeout(dismissAutoPattern, 120));
+    // the list follows the caret line when the editor scrolls, resizes, or is
+    // still sliding into place right after it opened
+    editorText.addEventListener('scroll', placeAutoPatternList);
+    window.addEventListener('resize', placeAutoPatternList);
+    if (window.ResizeObserver) new ResizeObserver(placeAutoPatternList).observe(editorText);
     editorText.addEventListener('keydown', (e) => {
       if ((e.key === 'Tab' || e.key === 'Escape') && apItems.length) e.preventDefault();
       if (e.key === 'Tab' && apItems.length) acceptAutoPattern();
@@ -8826,6 +9303,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     deletePage,
     toggleBookmark,
     checkForUpdates,
+    publishToGitHub,
     scrollToAnchor,
     toast,
     sliderGo,
@@ -8844,7 +9322,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
   {
     "id": "cover",
     "title": "Lumen",
-    "subtitle": "A single-file static documentation engine · v1.3.7",
+    "subtitle": "A single-file static documentation engine · v1.3.8",
     "section": "Start",
     "icon": "✦",
     "tags": [
@@ -8876,7 +9354,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
       "changelog"
     ],
     "dir": "ltr",
-    "content": "# What's New\n\n## v1.3.7 — PDF embeds fixed for real browsers\n\nThe v1.3.6 PDF viewer looked right in structure but still failed in real browsers — this release fixes the actual causes.\n\n- **Binary-safe PDF bytes.** The viewer decoded the stored file as text and re-encoded it as UTF-8, so every byte above 0x80 (most of a real PDF) was corrupted into two bytes — the browser's PDF viewer received a broken file and showed a blank frame. The decode now goes to raw bytes, and the frame receives the exact file you dropped.\n- **A fallback for webviews without a PDF plugin.** In embedded preview panes (no PDF plugin at all) the frame used to sit empty and white. Now, if nothing renders inside the frame after a moment, it is replaced by a small card with the file name and ↗ Open / ⬇ Save actions — which always work.\n- **Tolerant :::pdf parsing.** A one-line `:::pdf file://ID :::` form and a closer line with trailing text both render the viewer now (only the strict three-line form worked before, which is why a hand-typed block could appear as raw text).\n- **Dropping a PDF on the page** (not in the editor) no longer says *No .md files found* — it explains to drop media files into the editor (E) instead.\n\n## v1.3.6 — Clean autocomplete, PDF embeds that render\n\nTwo fixes from user feedback.\n\n- **Autocomplete is clean now.** Type 'th' and the list offers exactly 'the, than, that' — ranked by how often the word appears (in your document and the built-in list), with shorter words first. The odd suggestions and the 'complete / did you mean' labels are gone; the rows are one plain color, and the ⇥ Tab title sits above the box as before.\n- **Dropped PDFs actually render.** Dropping a PDF now writes a :::pdf block that renders a real viewer: the file name, ↗ Open and ⬇ Save buttons, and the PDF itself in a scrollable frame. The old markup (the single dead line with the <embed> tag) is healed into the same viewer, and a missing file shows a friendly note instead of a broken embed.\n\n## v1.3.5 — Suggestion box tuning, curl bar + proxy fallback\n\nThree refinements from user feedback on the v1.3.4 suggestions.\n\n- **One ⇥ Tab title above the suggestion box.** The rows inside are plain text now — no key chips repeated on every row and no color change on the highlighted row.\n- **Tab cycles the rows.** The first Tab inserts the first suggestion; pressing Tab again swaps it for the second, then the third, then back — like autocomplete everywhere else. Esc (or clicking away) closes the box and keeps whatever was inserted.\n- **Curl blocks got a clean action bar.** ▶ Run and ⎘ Copy sit in a small bar above the command, and the Run button looks like a real button again. When a server blocks the browser request with no CORS, the request is retried through a public proxy and the response is shown with a *via proxy* note, instead of failing with a dead-end error.\n\n## v1.3.4 — RTL preview, suggestion list\n\nTwo upgrades from user feedback on the v1.3.3 suggestions.\n\n- **The preview is now right-to-left while you edit a Persian page.** The preview pane follows the direction of the page and its text, so what you see while writing is what the saved page renders — including the math, which stays a correct LTR island inside the RTL paragraph.\n- **Suggestions are a real list now, and every row starts with a ⇥ Tab chip.** One row for the pattern (Date/Time/curl as before), and when there is no pattern: word suggestions — a completion of what you are typing and a spelling fix (did you mean), drawn from a built-in dictionary plus the words of your own document. Move with ↑ and ↓, accept the highlighted row with Tab, dismiss with Esc, or click a row with the mouse.\n\n## v1.3.3 — Suggestions, minimal curl, RTL math fix\n\nThree corrections to v1.3.2, straight from user feedback.\n\n- **Auto-pattern is now a suggestion, not a rewrite.** Nothing changes your text on its own anymore. Type 12/1/01 and a small ghost hint appears at the caret: press **Tab** to accept it once (Date(12/1/01) is written), press **Esc** or keep typing to dismiss it. A wrapper you delete stays deleted — it only comes back if you accept the hint again. Works for times and for a line that starts with curl. The Settings toggle turns hints off entirely.\n- **Curl blocks are minimal now.** A curl block shows the command itself, one ▶ button, and after you run it one status line (200 · 640 ms · 0.7 KB) and the body. No converted-code dump, no header table, no explanatory paragraphs.\n- **Fixed: math scrambled inside Persian text.** Inline formulas render as a single LTR island inside the RTL paragraph, so E = mc² keeps its order — not mc2 E=. Applies to both the immediate and the lazy KaTeX render paths.\n\n## v1.3.2 — Auto-pattern, executable curl, direction Auto, encrypted-export fix\n\nFour changes from user feedback, plus a real bug fix in the encrypted export.\n\n- **Patterns are written into the text itself.** Type `12/1/01` in the editor and it becomes `Date(12/1/01)` in the source; `13:00` becomes `Time(13:00)`. The chip only exists because the wrapper is in the text — delete it and it renders plain. A new setting, *Auto-pattern while typing*, turns this off entirely, and it also fences a `curl` line into a runnable block.\n- **```curl blocks execute.** A curl command is converted to fetch code, shown next to a **Run** button that sends the request from your browser and prints status, headers, body and timing. CORS failures are explained as-is. Verified live against httpbin.org.\n- **Direction: Auto.** A third direction option where the interface stays LTR and every paragraph decides its own alignment — Persian/Arabic blocks render RTL, everything else LTR. Pages re-saved in Auto mode drop their old LTR/RTL pin.\n- **Fixed: the encrypted HTML export rejected the right password.** The gate page double-stringified its payload, so every password failed. Verified round-trip: export with a password, unlock with the same password.\n\n## v1.3.1 — Times in text, encrypted HTML-only, emoji picker, tour typing, image paste\n\nFive refinements shipped from user feedback.\n\n- **Times are recognised too — and both dates and times now look like badges.** `13:00`, `01:00AM`, `9 a.m.`, `12 noon`, `14:30:05` and every date format render as framed chips — `Time(13:00)` with a clock icon, `Date(12/10/26)` with a calendar icon — so you can see at a glance what was recognised. Click one for details; a time chip shows 24-hour, 12-hour and minutes-since-midnight forms.\n- **Encryption is HTML-only.** The encrypted export is the same single HTML file, fully encrypted with AES-GCM + PBKDF2; the only unencrypted part is the small gate that asks for the password, decrypts the rest and renders it. There is no separate JSON format — one file, one password.\n- **Paste images straight into the editor.** Copy a screenshot anywhere and press Ctrl+V in the editor: it is stored, compressed if large, and inserted as markdown at the cursor.\n- **A built-in emoji picker** on every icon field (page editor, new document, settings). Click 🙂 and search by word — “lock”, “book”, “chart” — instead of hunting for an emoji elsewhere.\n- **Tour walkthroughs are typeable.** The step counter is now an input: type a step number and press Enter to jump there (arrows and dots still work); `:::tour` also accepts a JSON body with a steps array.\n\n## v1.3.0 — Smart dates, data tables, formula box, encryption\n\nFour big features and one bug fix.\n\n- **The E key now edits the current page.** It used to always open a blank new page — a bug. Press [kbd:E] to edit what you are reading, [kbd:N] to start a new page.\n- **Dates in text are live.** Write 12/10/2026, 2026-12-09, 10 Dec 2026 or December 25, 2026 and Lumen recognises them — click one for the full value in every format, with the relative distance (today, in 3 days) and, for ambiguous ones like 12/10/2026, a one-click flip between D/M/Y and M/D/Y readings. Pick your default in Settings → Date format.\n- **Data tables.** A ```datatable code block with CSV becomes an interactive table: click headers to sort, type to filter rows, show/hide columns, read per-column stats (sum, average, min–max), see data bars on numeric cells, copy or download the result as CSV. Cells support Excel-style formulas — =C2*25, =SUM(C), =AVG(D), MIN/MAX/COUNT/STDEV — computed in the browser.\n- **A math formula box.** Press [kbd:Ctrl+M] inside the editor for a dialog with a live KaTeX preview, a symbol palette (fractions, integrals, matrices) and Insert-into-page.\n- **Password-protected exports.** Export → Encrypted HTML produces a single file encrypted with AES-GCM + PBKDF2 (310,000 iterations) that opens with a password prompt in any browser, no tools. The JSON backup can be encrypted the same way and re-imported with the password.\n\n## v1.2.1 — Polish pass\n\nA round of fixes for the rough edges on every screen. There is nothing new to learn — things simply work the way they look like they should.\n\n- **Shortcuts cannot fire behind a dialog.** Single-key shortcuts are paused while a dialog, a menu or the editor is open, and while you type in any field. [kbd:Esc] now closes only the top layer (a menu first, then the dialog under it, then the editor) instead of wiping everything that is open.\n- **A real shortcut list on [kbd:?].** The `?` key opens a keyboard-shortcuts dialog; the command palette keeps [kbd:⌘K].\n- **Unsaved changes are never lost silently.** As soon as you edit a page the editor shows a dot and the words *Unsaved changes*. It asks before you close it, switch to another page or leave the file, and [kbd:Ctrl+S] saves as before.\n- **Delete, restore and reset ask inside the app.** The browser's own confirmation box is blocked in embedded previews and iframes, which used to make *Delete page* do nothing. Every confirmation is now an in-app dialog that starts on **Cancel**, so pressing Enter never confirms a destructive action by accident.\n- **A tidier top bar.** The buttons are grouped (save and edit, navigate, share), the duplicate `</>` export button is gone, and on narrower screens the actions that no longer fit move into a **⋯ More** menu.\n- **Phones.** The sidebar is a drawer with a dimmed backdrop, the top bar has a search button, the editor switches between **Write** and **Preview** instead of stacking two tiny panes, and the formatting toolbar can be hidden to give the text more room.\n- **Search and outline.** The search dropdown lines up under the field (and under the whole top bar on phones) with a header that shows the number of results and a close button. Outline cards, images, tour dots and export options all work from the keyboard.\n- **Reading progress on every page.** The status bar shows how far you are even on pages without headings, and *Last visited* refers to your previous visit instead of always saying *just now*.\n- **Readable colours.** Muted text, accent-coloured text, status colours and the smallest labels meet a 4.5:1 contrast ratio on all five themes, and a custom accent colour automatically gets a readable text variant.\n- **Links that behave like links.** Sidebar entries, the on-page outline, heading anchors and the previous / next buttons are real links with visible focus states; wide tables scroll inside their own box instead of stretching the page.\n\n## v1.2 — Live HTML embeds & real saving\n\n- **Drop an `.html` file → get a live page, not code.** Dropping or uploading an HTML file into the editor now embeds it as a *running, sandboxed page* — with **↗ Open** (new tab) and **⬇ Save** buttons right above it. The page source stays one short `:::embed file://…` block, and exports carry the file inside them, so the embed keeps working in shared copies.\n- **Ctrl+S now actually saves.** Outside the editor, [kbd:Ctrl+S] — or the new 💾 top-bar button — downloads a fresh standalone copy of the whole documentation: engine, pages, media, everything. This works even where the browser's own \"save page\" fails (blob previews, iframes, embedded web-views), and it works **inside exported files too**, so readers can save their own copy with one click.\n- **Moving documentation = moving one file.** Every export is a complete, self-contained Lumen file. Email it, put it on a USB stick, host it on any static server — double-click and it runs.\n\n:::tip\nThe 💾 button stays visible in viewer mode. Hand an exported file to your readers: they can save their own copy even if they never touch a keyboard shortcut.\n:::\n\n## v1.1 — \"Make it just work\"\n\nv1.1 is the \"make it just work\" release: every bug from the v1.0 notes is fixed, the biggest wishes are built, and the file is now assembled from clean source parts.\n\n## Fixed\n\n- **Uploads no longer blow up storage.** Media files now live in IndexedDB (hundreds of MB) instead of localStorage (~5MB), and big images are automatically downscaled on upload. Old documents migrate automatically.\n- **⌘K arrow keys keep the selection in sight.** The palette (and search) now scroll the highlighted item into view instead of letting it leave the screen.\n- **Overlays have visible close buttons.** The command palette, search dropdown, and image zoom all show a ✕ now — no more hunting for the shortcut.\n- **Mermaid diagrams follow your theme** (light themes get light diagrams).\n- A stack of small ones: duplicate heading anchors, TOC listener leak, density toggle not resetting, `\"` in titles breaking attributes, imports leaving you on a stale page, exports corrupted by literal `<\/script>` in content.\n\n## New\n\n:::card-grid\n:::card 🔒 Viewer mode\nPress [kbd:V] to hide every editing control — perfect for handing the file to readers. They keep themes, search, and export; the editor disappears.\n:::\n:::card ⏱ Version history\nSnapshots are taken automatically before every destructive action (delete, import, reset, remote update). Press [kbd:H] to browse and restore.\n:::\n:::card ⬇ Update & Sync\nPoint Lumen at a GitHub repo (Settings → Update & Sync) and pull updated documentation straight into the browser — with an optional token for private repos.\n:::\n:::card ⬡ Flowcharts\nFour shapes, four directions, auto-organized. See [Custom Extensions](page://custom-extensions).\n:::\n:::card 📷 Walkthroughs\nClickable screenshot tours — show an app in work using only images.\n:::\n:::card 🌐 Offline mode\nCDN libraries are cached on first visit; after that the file works with no network at all. The status bar shows Online/Offline.\n:::\n:::\n\nAlso new: **accent color + custom CSS** in Settings, an optional **AI assist** (bring your own OpenAI-compatible endpoint — improve, fix, summarize, translate to/from Persian), **Alt+←** to go back, and new pages land in your face after saving instead of hiding in the sidebar.\n\n## For developers\n\nThe single file is now *built* from `src/` parts — styles, body, engine, and content live in separate files and `./build.sh` glues them together. Fork-friendly, diff-friendly, still one file to ship.\n\n```bash\ngit clone https://github.com/mehmannavaz/LumenDocumentation\ncd LumenDocumentation\n./build.sh          # produces Lumen_documentation.html\n```\n\n:::tip\nEverything is still one HTML file. `build.sh` just makes editing it humane.\n:::\n"
+    "content": "# What's New\n\n## v1.3.8 — Publish to GitHub in one click\n\n- **Paste a token, press one button.** Open Settings → *Publish & Sync (GitHub)*, paste a fine-grained GitHub token, choose Public or Private, and press **Publish to GitHub**. Lumen creates the repository under your account (or an organisation you name), uploads `index.html`, `lumen-data.json` and `.nojekyll`, and switches on GitHub Pages. The result box then links to the repository and to the site, and says when the first site build is still running.\n- **The old \"GitHub API responded 404\"** came from a sync that could only read from a repository that already existed. A missing repository now leads to an offer to publish, and a token that lacks a permission gets a message that names it.\n- **Updates come from the same place.** *Check for updates* compares the GitHub copy with the pages you are reading (by content, not by file size) and offers to apply a newer version.\n- **Fix — part of the stylesheet had been switched off since v1.3.1.** One duplicated line nested 58 style rules inside another rule, so they never applied: the PDF viewer bar, the editor's suggestion list, the action bar of `curl` blocks and the tour step input. They are back: the PDF viewer is a bar with Open and Save over a 600 px frame, the suggestion list floats next to the caret (it follows scrolling and moves above the line at the bottom edge).\n- **Security fix:** a standalone export — and with it the published site — no longer contains the GitHub token or the AI key. The published page is a reader copy: nothing in it can write to the repository.\n\nThe publish flow is exercised end to end against a simulated GitHub API; the request formats follow GitHub's REST documentation.\n\n## v1.3.7 — PDF embeds fixed for real browsers\n\nThe v1.3.6 PDF viewer looked right in structure but still failed in real browsers — this release fixes the actual causes.\n\n- **Binary-safe PDF bytes.** The viewer decoded the stored file as text and re-encoded it as UTF-8, so every byte above 0x80 (most of a real PDF) was corrupted into two bytes — the browser's PDF viewer received a broken file and showed a blank frame. The decode now goes to raw bytes, and the frame receives the exact file you dropped.\n- **A fallback for webviews without a PDF plugin.** In embedded preview panes (no PDF plugin at all) the frame used to sit empty and white. Now, if nothing renders inside the frame after a moment, it is replaced by a small card with the file name and ↗ Open / ⬇ Save actions — which always work.\n- **Tolerant :::pdf parsing.** A one-line `:::pdf file://ID :::` form and a closer line with trailing text both render the viewer now (only the strict three-line form worked before, which is why a hand-typed block could appear as raw text).\n- **Dropping a PDF on the page** (not in the editor) no longer says *No .md files found* — it explains to drop media files into the editor (E) instead.\n\n## v1.3.6 — Clean autocomplete, PDF embeds that render\n\nTwo fixes from user feedback.\n\n- **Autocomplete is clean now.** Type 'th' and the list offers exactly 'the, than, that' — ranked by how often the word appears (in your document and the built-in list), with shorter words first. The odd suggestions and the 'complete / did you mean' labels are gone; the rows are one plain color, and the ⇥ Tab title sits above the box as before.\n- **Dropped PDFs actually render.** Dropping a PDF now writes a :::pdf block that renders a real viewer: the file name, ↗ Open and ⬇ Save buttons, and the PDF itself in a scrollable frame. The old markup (the single dead line with the <embed> tag) is healed into the same viewer, and a missing file shows a friendly note instead of a broken embed.\n\n## v1.3.5 — Suggestion box tuning, curl bar + proxy fallback\n\nThree refinements from user feedback on the v1.3.4 suggestions.\n\n- **One ⇥ Tab title above the suggestion box.** The rows inside are plain text now — no key chips repeated on every row and no color change on the highlighted row.\n- **Tab cycles the rows.** The first Tab inserts the first suggestion; pressing Tab again swaps it for the second, then the third, then back — like autocomplete everywhere else. Esc (or clicking away) closes the box and keeps whatever was inserted.\n- **Curl blocks got a clean action bar.** ▶ Run and ⎘ Copy sit in a small bar above the command, and the Run button looks like a real button again. When a server blocks the browser request with no CORS, the request is retried through a public proxy and the response is shown with a *via proxy* note, instead of failing with a dead-end error.\n\n## v1.3.4 — RTL preview, suggestion list\n\nTwo upgrades from user feedback on the v1.3.3 suggestions.\n\n- **The preview is now right-to-left while you edit a Persian page.** The preview pane follows the direction of the page and its text, so what you see while writing is what the saved page renders — including the math, which stays a correct LTR island inside the RTL paragraph.\n- **Suggestions are a real list now, and every row starts with a ⇥ Tab chip.** One row for the pattern (Date/Time/curl as before), and when there is no pattern: word suggestions — a completion of what you are typing and a spelling fix (did you mean), drawn from a built-in dictionary plus the words of your own document. Move with ↑ and ↓, accept the highlighted row with Tab, dismiss with Esc, or click a row with the mouse.\n\n## v1.3.3 — Suggestions, minimal curl, RTL math fix\n\nThree corrections to v1.3.2, straight from user feedback.\n\n- **Auto-pattern is now a suggestion, not a rewrite.** Nothing changes your text on its own anymore. Type 12/1/01 and a small ghost hint appears at the caret: press **Tab** to accept it once (Date(12/1/01) is written), press **Esc** or keep typing to dismiss it. A wrapper you delete stays deleted — it only comes back if you accept the hint again. Works for times and for a line that starts with curl. The Settings toggle turns hints off entirely.\n- **Curl blocks are minimal now.** A curl block shows the command itself, one ▶ button, and after you run it one status line (200 · 640 ms · 0.7 KB) and the body. No converted-code dump, no header table, no explanatory paragraphs.\n- **Fixed: math scrambled inside Persian text.** Inline formulas render as a single LTR island inside the RTL paragraph, so E = mc² keeps its order — not mc2 E=. Applies to both the immediate and the lazy KaTeX render paths.\n\n## v1.3.2 — Auto-pattern, executable curl, direction Auto, encrypted-export fix\n\nFour changes from user feedback, plus a real bug fix in the encrypted export.\n\n- **Patterns are written into the text itself.** Type `12/1/01` in the editor and it becomes `Date(12/1/01)` in the source; `13:00` becomes `Time(13:00)`. The chip only exists because the wrapper is in the text — delete it and it renders plain. A new setting, *Auto-pattern while typing*, turns this off entirely, and it also fences a `curl` line into a runnable block.\n- **```curl blocks execute.** A curl command is converted to fetch code, shown next to a **Run** button that sends the request from your browser and prints status, headers, body and timing. CORS failures are explained as-is. Verified live against httpbin.org.\n- **Direction: Auto.** A third direction option where the interface stays LTR and every paragraph decides its own alignment — Persian/Arabic blocks render RTL, everything else LTR. Pages re-saved in Auto mode drop their old LTR/RTL pin.\n- **Fixed: the encrypted HTML export rejected the right password.** The gate page double-stringified its payload, so every password failed. Verified round-trip: export with a password, unlock with the same password.\n\n## v1.3.1 — Times in text, encrypted HTML-only, emoji picker, tour typing, image paste\n\nFive refinements shipped from user feedback.\n\n- **Times are recognised too — and both dates and times now look like badges.** `13:00`, `01:00AM`, `9 a.m.`, `12 noon`, `14:30:05` and every date format render as framed chips — `Time(13:00)` with a clock icon, `Date(12/10/26)` with a calendar icon — so you can see at a glance what was recognised. Click one for details; a time chip shows 24-hour, 12-hour and minutes-since-midnight forms.\n- **Encryption is HTML-only.** The encrypted export is the same single HTML file, fully encrypted with AES-GCM + PBKDF2; the only unencrypted part is the small gate that asks for the password, decrypts the rest and renders it. There is no separate JSON format — one file, one password.\n- **Paste images straight into the editor.** Copy a screenshot anywhere and press Ctrl+V in the editor: it is stored, compressed if large, and inserted as markdown at the cursor.\n- **A built-in emoji picker** on every icon field (page editor, new document, settings). Click 🙂 and search by word — “lock”, “book”, “chart” — instead of hunting for an emoji elsewhere.\n- **Tour walkthroughs are typeable.** The step counter is now an input: type a step number and press Enter to jump there (arrows and dots still work); `:::tour` also accepts a JSON body with a steps array.\n\n## v1.3.0 — Smart dates, data tables, formula box, encryption\n\nFour big features and one bug fix.\n\n- **The E key now edits the current page.** It used to always open a blank new page — a bug. Press [kbd:E] to edit what you are reading, [kbd:N] to start a new page.\n- **Dates in text are live.** Write 12/10/2026, 2026-12-09, 10 Dec 2026 or December 25, 2026 and Lumen recognises them — click one for the full value in every format, with the relative distance (today, in 3 days) and, for ambiguous ones like 12/10/2026, a one-click flip between D/M/Y and M/D/Y readings. Pick your default in Settings → Date format.\n- **Data tables.** A ```datatable code block with CSV becomes an interactive table: click headers to sort, type to filter rows, show/hide columns, read per-column stats (sum, average, min–max), see data bars on numeric cells, copy or download the result as CSV. Cells support Excel-style formulas — =C2*25, =SUM(C), =AVG(D), MIN/MAX/COUNT/STDEV — computed in the browser.\n- **A math formula box.** Press [kbd:Ctrl+M] inside the editor for a dialog with a live KaTeX preview, a symbol palette (fractions, integrals, matrices) and Insert-into-page.\n- **Password-protected exports.** Export → Encrypted HTML produces a single file encrypted with AES-GCM + PBKDF2 (310,000 iterations) that opens with a password prompt in any browser, no tools. The JSON backup can be encrypted the same way and re-imported with the password.\n\n## v1.2.1 — Polish pass\n\nA round of fixes for the rough edges on every screen. There is nothing new to learn — things simply work the way they look like they should.\n\n- **Shortcuts cannot fire behind a dialog.** Single-key shortcuts are paused while a dialog, a menu or the editor is open, and while you type in any field. [kbd:Esc] now closes only the top layer (a menu first, then the dialog under it, then the editor) instead of wiping everything that is open.\n- **A real shortcut list on [kbd:?].** The `?` key opens a keyboard-shortcuts dialog; the command palette keeps [kbd:⌘K].\n- **Unsaved changes are never lost silently.** As soon as you edit a page the editor shows a dot and the words *Unsaved changes*. It asks before you close it, switch to another page or leave the file, and [kbd:Ctrl+S] saves as before.\n- **Delete, restore and reset ask inside the app.** The browser's own confirmation box is blocked in embedded previews and iframes, which used to make *Delete page* do nothing. Every confirmation is now an in-app dialog that starts on **Cancel**, so pressing Enter never confirms a destructive action by accident.\n- **A tidier top bar.** The buttons are grouped (save and edit, navigate, share), the duplicate `</>` export button is gone, and on narrower screens the actions that no longer fit move into a **⋯ More** menu.\n- **Phones.** The sidebar is a drawer with a dimmed backdrop, the top bar has a search button, the editor switches between **Write** and **Preview** instead of stacking two tiny panes, and the formatting toolbar can be hidden to give the text more room.\n- **Search and outline.** The search dropdown lines up under the field (and under the whole top bar on phones) with a header that shows the number of results and a close button. Outline cards, images, tour dots and export options all work from the keyboard.\n- **Reading progress on every page.** The status bar shows how far you are even on pages without headings, and *Last visited* refers to your previous visit instead of always saying *just now*.\n- **Readable colours.** Muted text, accent-coloured text, status colours and the smallest labels meet a 4.5:1 contrast ratio on all five themes, and a custom accent colour automatically gets a readable text variant.\n- **Links that behave like links.** Sidebar entries, the on-page outline, heading anchors and the previous / next buttons are real links with visible focus states; wide tables scroll inside their own box instead of stretching the page.\n\n## v1.2 — Live HTML embeds & real saving\n\n- **Drop an `.html` file → get a live page, not code.** Dropping or uploading an HTML file into the editor now embeds it as a *running, sandboxed page* — with **↗ Open** (new tab) and **⬇ Save** buttons right above it. The page source stays one short `:::embed file://…` block, and exports carry the file inside them, so the embed keeps working in shared copies.\n- **Ctrl+S now actually saves.** Outside the editor, [kbd:Ctrl+S] — or the new 💾 top-bar button — downloads a fresh standalone copy of the whole documentation: engine, pages, media, everything. This works even where the browser's own \"save page\" fails (blob previews, iframes, embedded web-views), and it works **inside exported files too**, so readers can save their own copy with one click.\n- **Moving documentation = moving one file.** Every export is a complete, self-contained Lumen file. Email it, put it on a USB stick, host it on any static server — double-click and it runs.\n\n:::tip\nThe 💾 button stays visible in viewer mode. Hand an exported file to your readers: they can save their own copy even if they never touch a keyboard shortcut.\n:::\n\n## v1.1 — \"Make it just work\"\n\nv1.1 is the \"make it just work\" release: every bug from the v1.0 notes is fixed, the biggest wishes are built, and the file is now assembled from clean source parts.\n\n## Fixed\n\n- **Uploads no longer blow up storage.** Media files now live in IndexedDB (hundreds of MB) instead of localStorage (~5MB), and big images are automatically downscaled on upload. Old documents migrate automatically.\n- **⌘K arrow keys keep the selection in sight.** The palette (and search) now scroll the highlighted item into view instead of letting it leave the screen.\n- **Overlays have visible close buttons.** The command palette, search dropdown, and image zoom all show a ✕ now — no more hunting for the shortcut.\n- **Mermaid diagrams follow your theme** (light themes get light diagrams).\n- A stack of small ones: duplicate heading anchors, TOC listener leak, density toggle not resetting, `\"` in titles breaking attributes, imports leaving you on a stale page, exports corrupted by literal `<\/script>` in content.\n\n## New\n\n:::card-grid\n:::card 🔒 Viewer mode\nPress [kbd:V] to hide every editing control — perfect for handing the file to readers. They keep themes, search, and export; the editor disappears.\n:::\n:::card ⏱ Version history\nSnapshots are taken automatically before every destructive action (delete, import, reset, remote update). Press [kbd:H] to browse and restore.\n:::\n:::card ⬇ Update & Sync\nPoint Lumen at a GitHub repo (Settings → Update & Sync) and pull updated documentation straight into the browser — with an optional token for private repos.\n:::\n:::card ⬡ Flowcharts\nFour shapes, four directions, auto-organized. See [Custom Extensions](page://custom-extensions).\n:::\n:::card 📷 Walkthroughs\nClickable screenshot tours — show an app in work using only images.\n:::\n:::card 🌐 Offline mode\nCDN libraries are cached on first visit; after that the file works with no network at all. The status bar shows Online/Offline.\n:::\n:::\n\nAlso new: **accent color + custom CSS** in Settings, an optional **AI assist** (bring your own OpenAI-compatible endpoint — improve, fix, summarize, translate to/from Persian), **Alt+←** to go back, and new pages land in your face after saving instead of hiding in the sidebar.\n\n## For developers\n\nThe single file is now *built* from `src/` parts — styles, body, engine, and content live in separate files and `./build.sh` glues them together. Fork-friendly, diff-friendly, still one file to ship.\n\n```bash\ngit clone https://github.com/mehmannavaz/LumenDocumentation\ncd LumenDocumentation\n./build.sh          # produces Lumen_documentation.html\n```\n\n:::tip\nEverything is still one HTML file. `build.sh` just makes editing it humane.\n:::\n"
   },
   {
     "id": "theory-single-file",

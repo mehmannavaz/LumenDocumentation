@@ -30,13 +30,14 @@ const Lumen = (() => {
       compressImages: true,     // downscale large images on upload
       dateOrder: 'auto',        // D/M vs M/D for ambiguous dates like 12/10/2026
       dates: true,              // recognise dates in page text (v1.3)
-      sync: { repo: '', branch: 'main', path: 'lumen-data.json', token: '', auto: false },
+      // v1.3.8 — private / pages / publishedAt drive the one-click publish; the token never leaves this browser
+      sync: { repo: '', branch: 'main', path: 'lumen-data.json', token: '', auto: false, private: false, pages: true, publishedAt: '' },
       ai: { endpoint: '', model: '', key: '' },
     },
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.7',
+      version: '1.3.8',
       author: '',
       icon: '✦',
     },
@@ -2433,7 +2434,17 @@ const Lumen = (() => {
       content: p.content || '',
     }));
     const docMeta = { ...state.doc };
-    const settingsToEmbed = { ...state.settings };
+    // v1.3.8 — secrets never leave this browser: the GitHub token and the AI
+    // key are stripped from every exported (and published) copy. The rest of
+    // the sync settings travel along, so a published page knows which
+    // repository to check for updates.
+    const settingsToEmbed = {
+      ...state.settings,
+      sync: { ...state.settings.sync },
+      ai: { ...state.settings.ai },
+    };
+    delete settingsToEmbed.sync.token;
+    delete settingsToEmbed.ai.key;
     const fileStoreToEmbed = { ...fileStore };
 
     // IMPORTANT: escape any literal closing-script sequence inside the JSON
@@ -3569,6 +3580,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   // this document, and a spelling fix when the word looks misspelled.
   let apSuggestion = null;   // { start, end, insert, label }
   let apItems = [];          // [{ start, end, insert, label, kind, hint }]
+  let apCaret = null;        // caret x/y from the textarea's corner, unscrolled
   let apIndex = 0;           // highlighted row
   let apApplied = -1;        // row already applied (Tab cycling); -1 = none
   let apAnchor = null;       // where the last Tab inserted, so a second
@@ -3672,7 +3684,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if (!apItems.length) { ghost.classList.remove('show'); ghost.innerHTML = ''; return; }
     // measure caret position for the suggestion list
     const mirror = buildCaretMirror(ta);
-    const caret = mirror.caretPos(ta.selectionStart);
+    apCaret = mirror.caretPos(ta.selectionStart);
     // ONE ⇥ Tab title above the box — the rows themselves stay plain
     ghost.innerHTML = '<div class="ap-title">⇥ Tab</div>' + apItems.map((it, i) =>
       '<button type="button" class="ap-item" data-i="' + i + '">' +
@@ -3681,9 +3693,34 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     ghost.querySelectorAll('.ap-item').forEach(btn => {
       btn.addEventListener('mousedown', (e) => { e.preventDefault(); apIndex = +btn.dataset.i; acceptAutoPattern(); });
     });
-    ghost.style.left = Math.max(0, Math.min(caret.x, ta.clientWidth - 260)) + 'px';
-    ghost.style.top = (caret.y + 20) + 'px';
+    placeAutoPatternList();
+  }
+
+  // the list floats next to the caret.  caret x/y count from the textarea's top-left
+  // corner (unscrolled), so scrolling and the textarea's own place inside its pane
+  // are added here.  Runs again on scroll / resize, and while the editor is still
+  // settling into place after it opens.
+  function placeAutoPatternList() {
+    const ta = $('#editorText');
+    const ghost = $('#apGhost');
+    if (!ta || !ghost || !apCaret || !apItems.length) return;
+    // shown first: a display:none box has no offset parent to measure against
+    ghost.style.left = '0px';
+    ghost.style.top = '0px';
     ghost.classList.add('show');
+    const taRect = ta.getBoundingClientRect();
+    const parent = ghost.offsetParent;
+    const pr = parent ? parent.getBoundingClientRect() : { left: 0, top: 0 };
+    const ox = taRect.left - pr.left - (parent ? parent.clientLeft : 0);
+    const oy = taRect.top - pr.top - (parent ? parent.clientTop : 0);
+    const gw = ghost.offsetWidth, gh = ghost.offsetHeight;
+    const line = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+    const cx = apCaret.x - ta.scrollLeft, cy = apCaret.y - ta.scrollTop;
+    ghost.style.left = Math.max(0, Math.min(cx + ox, ta.clientWidth - gw - 4)) + 'px';
+    // under the caret line, or above it when that line is at the bottom edge
+    const below = cy + line + 4;
+    const top = (below + gh > ta.clientHeight && cy >= gh + 4) ? cy - gh - 4 : below;
+    ghost.style.top = (top + oy) + 'px';
   }
 
   function apMove(delta) {
@@ -3698,12 +3735,14 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     let mirror = ta.__caretMirror;
     if (!mirror) {
       mirror = document.createElement('div');
-      mirror.style.cssText = 'position:absolute;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;top:0;left:0;overflow:hidden;pointer-events:none;';
+      mirror.style.cssText = 'position:absolute;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;top:0;left:0;overflow:hidden;pointer-events:none;box-sizing:content-box;';
       document.body.appendChild(mirror);
       ta.__caretMirror = mirror;
     }
     const cs = getComputedStyle(ta);
     ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingLeft', 'paddingRight', 'paddingBottom', 'width', 'borderWidth'].forEach(p => { try { mirror.style[p] = cs[p]; } catch (e) {} });
+    // same content width as the textarea, so long lines wrap at the same word
+    mirror.style.width = (ta.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth)) + 'px';
     return {
       caretPos: (caretIdx) => {
         const v = ta.value;
@@ -3711,9 +3750,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
         const marker = document.createElement('span');
         marker.textContent = v.slice(caretIdx) ? v.slice(caretIdx, caretIdx + 1) : 'x';
         mirror.appendChild(marker);
-        const taRect = ta.getBoundingClientRect();
         const mRect = marker.getBoundingClientRect();
-        return { x: mRect.left - taRect.left, y: mRect.top - taRect.top };
+        // the mirror sits at the page origin and copies the textarea's padding and
+        // border, so distances are taken from the mirror itself.  The mirror never
+        // scrolls, so this is the caret's place in the unscrolled text.
+        const mi = mirror.getBoundingClientRect();
+        return { x: mRect.left - mi.left, y: mRect.top - mi.top };
       }
     };
   }
@@ -4404,43 +4446,157 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     el.classList.toggle('net-online', online);
   }
 
-  // -------- GitHub sync / update system --------
-  // Pulls a newer documentation (lumen-data.json, an exported HTML, or a .md
-  // file) from a GitHub repo — optionally with a token for private repos —
-  // and saves it locally in the browser. This is the "update system".
+  // -------- GitHub publish + update system --------
+  // Two jobs, one set of settings (state.settings.sync):
+  //   publishToGitHub() — the one-click install: check the token, create the
+  //     repository when it is missing, upload the standalone page (index.html),
+  //     the data file (lumen-data.json) and .nojekyll, then switch on Pages.
+  //   checkForUpdates() — pull a newer lumen-data.json (or an exported .html /
+  //     .md file) from the repository and apply it locally.
+  // The token lives in this browser's localStorage only and is removed from
+  // every export (see exportSingleHTMLCore).
+  const PUBLISH_FILE = 'lumen-data.json';
+  const PAGES_POLL_MS = 4000;
+  const PAGES_POLL_TRIES = 12;
+
+  // Content signature of a documentation: a hash over the page text. (The
+  // older length-based one could not tell two equally long edits apart and
+  // treated every re-publish as a change.)
+  function hashString(s) {
+    let h1 = 0x811c9dc5, h2 = 0x9dc5811c;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193);
+      h2 = Math.imul(h2 ^ c, 0x5bd1e995);
+      h2 ^= h2 >>> 15;
+    }
+    return (h1 >>> 0).toString(36) + '-' + (h2 >>> 0).toString(36);
+  }
+
   function syncSignature(data) {
-    if (!data) return '';
-    return JSON.stringify({
-      n: (data.pages || []).length,
-      v: (data.doc && data.doc.version) || '',
-      at: data.exportedAt || '',
-      ids: (data.pages || []).map(p => p.id + ':' + (p.content || '').length),
-    });
+    if (!data) return { pages: '', doc: '' };
+    return {
+      pages: hashString(JSON.stringify((data.pages || []).map(pg => [pg.id, pg.title || '', pg.content || '']))),
+      doc: (data.doc && data.doc.version) || '',
+    };
+  }
+
+  // Plain-language text for a GitHub API error. The token is never part of it.
+  function ghErrorText(status, j) {
+    const detail = [j && j.message].concat(((j && j.errors) || []).map(e => e && e.message)).filter(Boolean).join(' - ');
+    if (status === 401) return 'GitHub rejected the token - it is incomplete, expired or revoked. Paste it again.';
+    if (status === 403 && /rate limit/i.test(detail)) return 'GitHub rate limit reached - try again in a few minutes.';
+    if (status === 403 && /not accessible|permission/i.test(detail)) return 'The token is missing a permission for this step. On GitHub, edit the token: repository permissions "Contents" and "Pages" (read & write), account permission "Repository creation".';
+    if (status === 403) return 'GitHub refused the request' + (detail ? ' (' + detail + ')' : '') + '.';
+    if (status === 404) return 'Not found on GitHub.';
+    if (status === 409) return 'The repository changed at the same moment - publish again.';
+    if (status === 422) return 'GitHub could not accept that' + (detail ? ': ' + detail : '') + '.';
+    return 'GitHub API responded ' + status + (detail ? ' (' + detail + ')' : '') + '.';
+  }
+
+  // One call to the GitHub REST API. Throws an Error whose message is already
+  // readable and carries the HTTP status as .status (so callers can branch on 404).
+  async function ghApi(cfg, method, path, body) {
+    const headers = { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    let r;
+    try {
+      r = await fetch('https://api.github.com' + path, {
+        method, headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch (e) {
+      throw new Error('Cannot reach api.github.com - check the connection (offline, or a content blocker is stopping it).');
+    }
+    let j = {};
+    try { j = await r.json(); } catch (e) { j = {}; }
+    if (!r.ok) {
+      const err = new Error(ghErrorText(r.status, j));
+      err.status = r.status;
+      throw err;
+    }
+    return j;
+  }
+
+  const encodeGitPath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
+
+  // File text through the API. The raw media type works up to 100 MB; the JSON
+  // form of the same call returns an empty content for files over 1 MB.
+  async function ghRawFile(cfg, repo, path, branch) {
+    const url = 'https://api.github.com/repos/' + repo + '/contents/' + encodeGitPath(path) + '?ref=' + encodeURIComponent(branch);
+    let r;
+    try {
+      r = await fetch(url, { headers: { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+    } catch (e) {
+      throw new Error('Cannot reach api.github.com - check the connection (offline, or a content blocker is stopping it).');
+    }
+    if (!r.ok) {
+      let j = {};
+      try { j = await r.json(); } catch (e) { j = {}; }
+      const err = new Error(ghErrorText(r.status, j));
+      err.status = r.status;
+      throw err;
+    }
+    return r.text();
+  }
+
+  function defaultRepoName() {
+    const base = slugify(state.doc.name || '');
+    return (/docs$/.test(base) ? base : base + '-docs') || 'lumen-docs';
+  }
+
+  // "name" (or empty) means "under the account the token belongs to";
+  // "owner/name" is kept as typed.
+  function normalizeRepoName(cfg, login) {
+    const typed = String(cfg.repo || '').trim().replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '');
+    const clean = (s) => s.replace(/^\/+|\/+$/g, '');
+    if (!typed) return login ? { owner: login, name: defaultRepoName() } : null;
+    const slash = typed.indexOf('/');
+    if (slash < 0) return login ? { owner: login, name: typed } : null;
+    return { owner: clean(typed.slice(0, slash)), name: clean(typed.slice(slash + 1)) };
+  }
+
+  // Where GitHub Pages serves a repository: owner.github.io/<repo>/, or just
+  // owner.github.io/ for the special repository named owner.github.io.
+  function pagesSiteUrl(owner, name) {
+    const o = owner.toLowerCase();
+    const userSite = name.toLowerCase() === o + '.github.io';
+    return 'https://' + o + '.github.io/' + (userSite ? '' : name + '/');
+  }
+
+  // UTF-8 text -> base64 without building one huge argument list
+  function base64Utf8(text) {
+    const bytes = new TextEncoder().encode(text);
+    let bin = '';
+    const STEP = 0x8000;
+    for (let i = 0; i < bytes.length; i += STEP) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + STEP));
+    return btoa(bin);
   }
 
   async function fetchRemoteDoc(cfg) {
-    const path = (cfg.path || 'lumen-data.json').replace(/^\/+/, '');
+    const path = (cfg.path || PUBLISH_FILE).replace(/^\/+/, '');
     const branch = cfg.branch || 'main';
     let text;
     if (cfg.token) {
-      const api = `https://api.github.com/repos/${cfg.repo}/contents/${encodeURI(path)}?ref=${encodeURIComponent(branch)}&t=${Date.now()}`;
-      const r = await fetch(api, { headers: { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json' } });
-      if (!r.ok) throw new Error('GitHub API responded ' + r.status);
-      const j = await r.json();
-      // GitHub returns base64 with newlines; decode for UTF-8 safety
-      const bin = atob(j.content.replace(/\n/g, ''));
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      text = new TextDecoder().decode(bytes);
+      text = await ghRawFile(cfg, cfg.repo, path, branch);
     } else {
-      const raw = `https://raw.githubusercontent.com/${cfg.repo}/${branch}/${path}?t=${Date.now()}`;
-      const r = await fetch(raw);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      let r;
+      try {
+        r = await fetch(`https://raw.githubusercontent.com/${cfg.repo}/${branch}/${encodeGitPath(path)}?t=${Date.now()}`);
+      } catch (e) {
+        throw new Error('Cannot reach raw.githubusercontent.com - check the connection.');
+      }
+      if (!r.ok) {
+        const err = new Error('Not found on GitHub.');
+        err.status = r.status;
+        throw err;
+      }
       text = await r.text();
     }
     // Parse by file type
     if (/\.json$/i.test(path)) {
-      const data = JSON.parse(text);
+      let data;
+      try { data = JSON.parse(text); } catch (e) { throw new Error('The file on GitHub is not valid JSON.'); }
       if (!data.pages) throw new Error('JSON has no pages array (use a Lumen JSON export)');
       return data;
     }
@@ -4453,7 +4609,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       const title = path.split('/').pop().replace(/\.md$/i, '');
       return { pages: [{ id: slugify(title), title, section: 'Synced', icon: '📄', tags: [], dir: state.settings.dir, content: text }] };
     }
-    throw new Error('Unsupported file type — use .json, .html, or .md');
+    throw new Error('Unsupported file type - use .json, .html, or .md');
   }
 
   function applyRemoteDoc(data) {
@@ -4474,41 +4630,285 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     updateStorageStats();
   }
 
+  // GitHub messages are written to the status line inside the settings panel. A
+  // toast on top of that panel would cover the very text it repeats (worst on a
+  // phone), so it is only shown while the panel is closed.
+  function notifyOutsideSettings(msg, icon) {
+    const sm = $('#settingsModal');
+    if (!sm || !sm.classList.contains('open')) toast(msg, icon);
+  }
+
   async function checkForUpdates(interactive = true) {
     const cfg = state.settings.sync || {};
-    if (!cfg.repo) {
-      if (interactive) { toast('Set up GitHub sync in Settings first', '⚙'); openModal('settingsModal'); }
+    const statusEl = $('#syncStatus');
+    const say = (t) => { if (statusEl) { statusEl.textContent = t; statusEl.className = 'setting-hint'; } };
+    if (!cfg.repo && !cfg.token) {
+      if (interactive) {
+        say('Nothing is published yet. Paste a GitHub token and click "Publish to GitHub" - it creates the repository, uploads this documentation and switches on GitHub Pages.');
+        openModal('settingsModal');
+        // open the panel at the explanation, not at its top
+        if (statusEl && statusEl.scrollIntoView) statusEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
       return;
     }
-    const statusEl = $('#syncStatus');
-    if (statusEl) statusEl.textContent = 'Checking ' + cfg.repo + '…';
+    say('Checking ' + (cfg.repo || 'GitHub') + '…');
     try {
-      const data = await fetchRemoteDoc(cfg);
+      // A name typed without an owner belongs to the token's account
+      let repo = cfg.repo;
+      if (cfg.token && repo && !repo.includes('/')) {
+        try { repo = (await ghApi(cfg, 'GET', '/user')).login + '/' + repo; } catch (e) { /* keep the name as typed */ }
+      }
+      const data = await fetchRemoteDoc({ ...cfg, repo });
       const remoteSig = syncSignature(data);
       const localSig = syncSignature({ pages: state.pages, doc: state.doc });
-      if (remoteSig === localSig) {
-        if (statusEl) statusEl.textContent = '✓ Up to date (' + new Date().toLocaleTimeString() + ')';
-        else if (interactive) toast('You are up to date', '✓');
-        if (interactive && !statusEl) {} // status element always present in settings
-      } else {
-        if (statusEl) statusEl.textContent = 'Update available — ' + (data.pages || []).length + ' pages on ' + (cfg.branch || 'main');
-        if (interactive) {
-          const apply = await uiConfirm({
-            title: 'Apply the updated documentation?',
-            message: `A newer version is available on GitHub (${(data.pages || []).length} pages). It replaces the current pages. Your current state is snapshotted first.`,
-            okLabel: 'Apply update',
-          });
-          if (apply) {            applyRemoteDoc(data);
-            if (statusEl) statusEl.textContent = '✓ Updated ' + new Date().toLocaleTimeString();
-            toast('Documentation updated from GitHub', '⬇');
-          }
-        } else {
-          toast('Update available — Settings → Update & Sync to apply', '⬇');
+      // A data file carries the doc version; an exported .html / .md only has pages
+      const same = remoteSig.pages === localSig.pages && (!data.doc || remoteSig.doc === localSig.doc);
+      if (same) {
+        say('✓ Up to date (' + new Date().toLocaleTimeString() + ')');
+        if (interactive && !statusEl) toast('You are up to date', '✓');
+      } else if (interactive) {
+        const apply = await uiConfirm({
+          title: 'Apply the updated documentation?',
+          message: `A newer version is available on GitHub (${(data.pages || []).length} pages). It replaces the current pages. Your current state is snapshotted first.`,
+          okLabel: 'Apply update',
+        });
+        if (apply) {
+          applyRemoteDoc(data);
+          say('✓ Updated ' + new Date().toLocaleTimeString());
+          toast('Documentation updated from GitHub', '⬇');
         }
+      } else {
+        say('Update available - ' + (data.pages || []).length + ' pages on ' + (cfg.repo || 'GitHub'));
+        toast('Update available - Settings > Publish & Sync > Check for updates', '⬇');
       }
     } catch (e) {
-      if (statusEl) statusEl.textContent = '⚠ ' + e.message;
-      if (interactive) toast('Update check failed: ' + e.message, '⚠');
+      if (e.status === 404) {
+        // Nothing there (yet) - or the token cannot see it. Offer the publish flow.
+        if (interactive && cfg.token) {
+          const go = await uiConfirm({
+            title: 'Publish to GitHub?',
+            message: (cfg.repo || 'That repository') + ' has no ' + (cfg.path || PUBLISH_FILE) + ' yet (or the token cannot see it). Publish this documentation there now? Lumen creates the repository, uploads the site and switches on GitHub Pages.',
+            okLabel: 'Publish',
+          });
+          if (go) return publishToGitHub();
+          say('Cancelled - nothing was published.');
+          return;
+        }
+        const msg = cfg.token
+          ? 'Nothing found for ' + (cfg.repo ? cfg.repo + ' on GitHub' : 'that repository') + ' - check the name, or the token has no access to it (add the repository under "Repository access" in the token settings).'
+          : 'Nothing is published at ' + (cfg.repo ? cfg.repo : 'GitHub') + ' yet. Paste a GitHub token and click "Publish to GitHub" to put it there.';
+        say('⚠ ' + msg);
+        if (interactive) notifyOutsideSettings('Update check failed: ' + escapeHtml(msg), '⚠');
+        return;
+      }
+      say('⚠ ' + e.message);
+      if (interactive) notifyOutsideSettings('Update check failed: ' + escapeHtml(e.message), '⚠');
+    }
+  }
+
+  function showPublishResult(full, siteUrl, siteNote) {
+    const el = $('#syncResult');
+    if (!el) return;
+    const repoUrl = 'https://github.com/' + full;
+    el.innerHTML = '<div class="sync-links">'
+      + '<a href="' + escapeHtml(repoUrl) + '" target="_blank" rel="noopener">' + escapeHtml(full) + ' ↗</a>'
+      + (siteUrl
+        ? '<a id="syncSiteLink" href="' + escapeHtml(siteUrl) + '" target="_blank" rel="noopener">Site: '
+          + escapeHtml(siteUrl.replace(/^https?:\/\//, '')) + ' <span class="sync-build">(building…)</span></a>'
+        : '')
+      + '</div>'
+      + (siteNote ? '<div class="setting-hint">' + escapeHtml(siteNote) + '</div>' : '');
+  }
+
+  // The first Pages build takes a minute or two: watch it so the site link can
+  // say when the site is really up.
+  async function watchPagesBuild(cfg, full) {
+    const link = $('#syncSiteLink');
+    if (!link) return;
+    for (let i = 0; i < PAGES_POLL_TRIES; i++) {
+      await new Promise(r => setTimeout(r, PAGES_POLL_MS));
+      if (!$('#syncSiteLink')) return;                 // panel was re-rendered
+      let site;
+      try { site = await ghApi(cfg, 'GET', '/repos/' + full + '/pages'); } catch (e) { return; }
+      const build = link.querySelector('.sync-build');
+      if (site.status === 'built' && build) {
+        build.textContent = 'live';
+        link.classList.add('is-live');
+        return;
+      }
+      if (site.status === 'errored' && build) {
+        build.textContent = 'build failed - see the Pages settings of the repository';
+        link.classList.add('is-errored');
+        return;
+      }
+    }
+    const build = link.querySelector('.sync-build');
+    if (build) build.textContent = 'may take a few minutes';
+  }
+
+  async function publishToGitHub() {
+    const cfg = state.settings.sync;
+    const statusEl = $('#syncStatus');
+    const resultEl = $('#syncResult');
+    const btn = $('#syncPublishBtn');
+    const say = (text, kind) => {
+      if (statusEl) { statusEl.textContent = text; statusEl.className = 'setting-hint' + (kind ? ' is-' + kind : ''); }
+    };
+    const notify = notifyOutsideSettings;
+    const fail = (e) => {
+      const msg = e && e.message ? e.message : String(e);
+      say('⚠ ' + msg, 'err');
+      notify('Publishing failed: ' + escapeHtml(msg), '⚠');
+    };
+
+    // Read the fields directly: a paste followed by a quick click must not wait
+    // for the debounced autosave.
+    const tokenEl = $('#syncToken');
+    if (tokenEl) cfg.token = tokenEl.value.trim();
+    const repoEl = $('#syncRepo');
+    if (repoEl) cfg.repo = repoEl.value.trim();
+    if (!cfg.token) {
+      say('Paste a GitHub token first - then one click creates the repository, uploads this documentation and switches on GitHub Pages.');
+      notifyOutsideSettings('Paste a GitHub token first', '⚙');
+      if (tokenEl) tokenEl.focus();
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
+    try {
+      // 1) The token -> the account it belongs to
+      say('1/4 Checking the token…');
+      const me = await ghApi(cfg, 'GET', '/user');
+      const parsed = normalizeRepoName(cfg, me.login);
+      if (!parsed || !parsed.name) throw new Error('Type a repository name (letters, digits, "-", "_" or ".").');
+      const owner = parsed.owner, name = parsed.name;
+      if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(name)) {
+        throw new Error('Repository names may only contain letters, digits, "-", "_" and "."');
+      }
+      const full = owner + '/' + name;
+      const api = '/repos/' + full;
+
+      // 2) Use the repository, or create it
+      let repo = null, created = false;
+      say('2/4 Opening ' + full + '…');
+      try { repo = await ghApi(cfg, 'GET', api); }
+      catch (e) { if (e.status !== 404) throw e; }
+      if (!repo) {
+        say('2/4 Creating ' + full + '…');
+        const payload = {
+          name,
+          description: state.doc.description || (state.doc.name || 'Documentation') + ' - published with Lumen',
+          private: !!cfg.private,
+          auto_init: false,
+        };
+        try {
+          repo = owner === me.login
+            ? await ghApi(cfg, 'POST', '/user/repos', payload)
+            : await ghApi(cfg, 'POST', '/orgs/' + owner + '/repos', payload);
+          created = true;
+        } catch (e) {
+          if (e.status === 422 && /already exists/i.test(e.message)) {
+            throw new Error(full + ' already exists, but this token cannot see it. On GitHub, edit the token and add the repository under "Repository access" - or type another name.');
+          }
+          if (e.status === 403 || e.status === 404) {
+            throw new Error('The token cannot create ' + full + '. On GitHub, edit the token and enable the account permission "Repository creation" (All repositories for a private one) - or create the repository yourself and publish again.');
+          }
+          throw e;
+        }
+      }
+      const branch = repo.default_branch || 'main';
+
+      // A repository that already holds other content: never replace a page
+      // that was not published by Lumen without asking.
+      if (!created) {
+        let names = [];
+        try {
+          const listing = await ghApi(cfg, 'GET', api + '/contents?ref=' + encodeURIComponent(branch));
+          names = Array.isArray(listing) ? listing.map(f => f.name) : [];
+        } catch (e) { if (e.status !== 404) throw e; }   // 404 = empty repository
+        if (names.includes('index.html') && !names.includes(PUBLISH_FILE)) {
+          const ok = await uiConfirm({
+            title: 'Replace the existing index.html?',
+            message: full + ' already has an index.html that was not published by Lumen. Publishing replaces it and adds lumen-data.json and .nojekyll - every other file is left alone.',
+            okLabel: 'Replace and publish',
+            danger: true,
+          });
+          if (!ok) { say('Cancelled - nothing was changed.'); return; }
+        }
+      }
+
+      // The published page records where it came from, so it can check for updates
+      Object.assign(cfg, { repo: full, branch, path: PUBLISH_FILE });
+      save();
+      if (repoEl) repoEl.value = full;
+
+      // 3) Upload the three files
+      const exportedAt = new Date().toISOString();
+      const html = exportSingleHTMLCore(true);
+      if (!html) throw new Error('Could not build the standalone page.');
+      const data = JSON.stringify({
+        pages: state.pages, bookmarks: state.bookmarks, annotations: state.annotations,
+        doc: state.doc, fileStore, version: 1, exportedAt,
+      }, null, 2);
+      const files = [
+        { path: 'index.html', text: html },
+        { path: PUBLISH_FILE, text: data },
+        { path: '.nojekyll', text: '\n' },   // serve the page as-is: no Jekyll build (one line feed, so the upload does not depend on how the API treats empty content)
+      ];
+      const message = (created ? 'Publish ' : 'Update ') + (state.doc.name || 'documentation') + ' with Lumen';
+      for (let i = 0; i < files.length; i++) {
+        say('3/4 Uploading ' + files[i].path + ' (' + (i + 1) + '/' + files.length + ')…');
+        const fileApi = api + '/contents/' + encodeGitPath(files[i].path);
+        let sha;
+        try { sha = (await ghApi(cfg, 'GET', fileApi + '?ref=' + encodeURIComponent(branch))).sha; }
+        catch (e) { if (e.status !== 404) throw e; }
+        await ghApi(cfg, 'PUT', fileApi, { message, content: base64Utf8(files[i].text), branch, ...(sha ? { sha } : {}) });
+      }
+
+      // 4) GitHub Pages
+      let site = null, siteNote = '';
+      if (cfg.pages) {
+        say('4/4 Switching on GitHub Pages…');
+        try {
+          try { site = await ghApi(cfg, 'GET', api + '/pages'); }
+          catch (e) { if (e.status !== 404) throw e; }
+          if (!site) site = await ghApi(cfg, 'POST', api + '/pages', { build_type: 'legacy', source: { branch, path: '/' } });
+        } catch (e) {
+          siteNote = 'The files are online, but GitHub Pages was not switched on'
+            + (e.status === 403 ? ' - the token needs the "Pages" permission (read & write).' : ' (' + e.message + ')')
+            + (repo.private ? ' Note: GitHub Pages on a private repository needs a paid GitHub plan.' : '')
+            + ' You can also enable it at github.com/' + full + '/settings/pages (source: ' + branch + ', folder /).';
+        }
+      }
+      // Link the site only when GitHub Pages is really on for this repository
+      const siteUrl = site ? (site.html_url || pagesSiteUrl(owner, name)) : '';
+
+      // 5) Remember and report
+      Object.assign(cfg, { publishedAt: exportedAt, siteUrl });
+      save();
+      syncPublishedState();
+      say('✓ ' + (created ? 'Published - created ' : 'Updated ') + full + ' (' + files.length + ' files)', 'ok');
+      showPublishResult(full, siteUrl, siteNote);
+      // on a phone the result box sits below the fold: bring the links into view
+      const resultEl = $('#syncResult');
+      if (resultEl && resultEl.scrollIntoView) resultEl.scrollIntoView({ block: 'end', behavior: 'smooth' });
+      if (site) watchPagesBuild(cfg, full);
+      notify(created ? 'Published to GitHub: ' + escapeHtml(full) : 'GitHub repository updated', '✓');
+    } catch (e) {
+      fail(e);
+    } finally {
+      if (btn) { btn.disabled = false; btn.classList.remove('is-busy'); }
+    }
+  }
+
+  // Reflect the stored publish state in the panel (button label, last result)
+  function syncPublishedState() {
+    const cfg = state.settings.sync || {};
+    const btn = $('#syncPublishBtn');
+    if (btn) btn.textContent = cfg.publishedAt && cfg.repo ? 'Push changes to GitHub' : 'Publish to GitHub';
+    if (cfg.publishedAt && cfg.repo && $('#syncResult') && !$('#syncResult').childElementCount) {
+      showPublishResult(cfg.repo, cfg.siteUrl || '', '');
+      const build = $('#syncResult .sync-build');
+      if (build) build.remove();
     }
   }
 
@@ -5385,7 +5785,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.7', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.8', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -5444,10 +5844,11 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       autoPat.addEventListener('change', (e) => { state.settings.autoPattern = e.target.checked; save(); toast(e.target.checked ? 'Auto-pattern on' : 'Auto-pattern off', e.target.checked ? '✨' : '⏸'); });
     }
 
-    // Sync (update system)
+    // Sync / publish (update system)
     const syncRepo = $('#syncRepo');
     if (syncRepo) {
       syncRepo.value = state.settings.sync.repo || '';
+      syncRepo.placeholder = defaultRepoName() + '  (owner/repository, or just a name under your own account)';
       syncRepo.addEventListener('input', debounce((e) => { state.settings.sync.repo = e.target.value.trim(); save(); }, 300));
     }
     const syncBranch = $('#syncBranch');
@@ -5465,11 +5866,39 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       syncToken.value = state.settings.sync.token || '';
       syncToken.addEventListener('input', debounce((e) => { state.settings.sync.token = e.target.value.trim(); save(); }, 300));
     }
-    const syncAuto = $('#syncAuto');
-    if (syncAuto) {
-      syncAuto.checked = !!state.settings.sync.auto;
-      syncAuto.addEventListener('change', (e) => { state.settings.sync.auto = e.target.checked; save(); });
+    // Show / hide the token (a paste is easy to get wrong blind)
+    const syncEye = $('#syncTokenEye');
+    if (syncEye && syncToken) {
+      syncEye.addEventListener('click', () => {
+        const show = syncToken.type === 'password';
+        syncToken.type = show ? 'text' : 'password';
+        syncEye.textContent = show ? 'Hide' : 'Show';
+        syncEye.setAttribute('aria-pressed', String(show));
+        syncEye.setAttribute('aria-label', show ? 'Hide the token' : 'Show the token');
+        syncToken.focus();
+      });
     }
+    const syncVisBtns = $$('[data-sync-visibility]');
+    const paintSyncVis = () => syncVisBtns.forEach(b => b.setAttribute('aria-pressed', String((b.dataset.syncVisibility === 'private') === !!state.settings.sync.private)));
+    syncVisBtns.forEach(b => b.addEventListener('click', () => {
+      state.settings.sync.private = b.dataset.syncVisibility === 'private';
+      // GitHub Pages on a private repository needs a paid plan - do not promise it by default
+      if (state.settings.sync.private && state.settings.sync.pages) {
+        state.settings.sync.pages = false;
+        if ($('#syncPages')) $('#syncPages').checked = false;
+      }
+      paintSyncVis();
+      save();
+    }));
+    paintSyncVis();
+    const syncPages = $('#syncPages');
+    if (syncPages) {
+      syncPages.checked = !!state.settings.sync.pages;
+      syncPages.addEventListener('change', (e) => { state.settings.sync.pages = e.target.checked; save(); });
+    }
+    const syncPublishBtn = $('#syncPublishBtn');
+    if (syncPublishBtn) syncPublishBtn.addEventListener('click', publishToGitHub);
+    syncPublishedState();
     const syncCheckBtn = $('#syncCheckBtn');
     if (syncCheckBtn) syncCheckBtn.addEventListener('click', () => checkForUpdates(true));
 
@@ -5595,6 +6024,11 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     });
     editorText.addEventListener('click', () => refreshAutoPattern());
     editorText.addEventListener('blur', () => setTimeout(dismissAutoPattern, 120));
+    // the list follows the caret line when the editor scrolls, resizes, or is
+    // still sliding into place right after it opened
+    editorText.addEventListener('scroll', placeAutoPatternList);
+    window.addEventListener('resize', placeAutoPatternList);
+    if (window.ResizeObserver) new ResizeObserver(placeAutoPatternList).observe(editorText);
     editorText.addEventListener('keydown', (e) => {
       if ((e.key === 'Tab' || e.key === 'Escape') && apItems.length) e.preventDefault();
       if (e.key === 'Tab' && apItems.length) acceptAutoPattern();
@@ -5678,6 +6112,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     deletePage,
     toggleBookmark,
     checkForUpdates,
+    publishToGitHub,
     scrollToAnchor,
     toast,
     sliderGo,

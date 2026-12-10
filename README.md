@@ -21,7 +21,8 @@
 - **Instant search & command palette** (⌘K)
 - **Viewer mode** (V) — hide every editing control when you hand the file to readers
 - **Version history** (H) — automatic snapshots before every destructive action; restore anything
-- **Update & Sync** — pull updated docs from a GitHub repo (optional token for private repos), saved locally
+- **Publish to GitHub in one click** — paste a fine-grained token, press one button: Lumen creates the repository, uploads the site and switches on GitHub Pages (Settings → Publish & Sync)
+- **Check for updates** — compares the GitHub copy with the current pages and applies a newer version
 - **Offline mode** — CDN libraries are cached on first visit; after that the file works with no network
 - **Smart uploads** — media lives in IndexedDB (big!), large images auto-compress, old data migrates automatically
 - **Real saving** — **Ctrl+S** (or the 💾 top-bar button) downloads a fresh standalone copy from anywhere, even inside an exported file — works where the browser's own “save page” fails, so moving docs is moving one file
@@ -65,7 +66,7 @@ Edit the parts, run the script, done. The engine has no dependencies of its own 
 
 ## Data & privacy
 
-Everything lives in your browser: pages, bookmarks, and settings in `localStorage`; uploaded media and cached libraries in `IndexedDB`; version snapshots in `localStorage` (last 15). Sync tokens and AI keys (if you set them) never leave the browser except to talk to the service you configured. Use fine-grained, read-only GitHub tokens.
+Everything lives in your browser: pages, bookmarks, and settings in `localStorage`; uploaded media and cached libraries in `IndexedDB`; version snapshots in `localStorage` (last 15). A GitHub token is sent only to `api.github.com`. Publishing needs write access (Contents and Pages, and the account permission *Repository creation* to create the repository); a read-only token is enough for the update check. Exported files — and with them published sites — never contain the GitHub token or the AI key.
 
 ## Contribution
 
@@ -81,6 +82,7 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 - [x] ~~Save in browser storage~~ (localStorage + IndexedDB, with migration)
 - [x] ~~Automatically update system~~ (GitHub sync, manual + auto-check)
 - [x] ~~Update via GitHub with token, saved locally~~
+- [x] ~~Publish to GitHub in one click~~ (creates the repository, uploads, switches on Pages — v1.3.8)
 - [x] ~~Offline mode after first visit~~
 - [x] ~~Version manager — treat documents like code~~ (snapshots + restore)
 - [x] ~~Screenshot engine reacting on clicks~~ (`:::tour` walkthroughs)
@@ -98,6 +100,15 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 ## Screens
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
+
+## v1.3.8 — Publish to GitHub in one click
+
+- **One-click publish**: Settings → *Publish & Sync (GitHub)*. Paste a fine-grained token, pick Public / Private, press **Publish to GitHub** — Lumen creates the repository (yours or an organisation's), uploads `index.html`, `lumen-data.json` and `.nojekyll`, and switches on GitHub Pages; the panel links to the repository and to the site and reports the first build.
+- **Friendly GitHub errors**: a missing repository leads to the publish offer; a token without a needed permission gets a message naming it (Repository creation, Contents, Pages).
+- **Update check by content**: the GitHub copy is compared by a content hash (the old length-based signature made every re-publish look like an update).
+- **Security fix**: exported HTML (and therefore the published page) no longer embeds the GitHub token or the AI key.
+- **Stylesheet fix**: a duplicated `.tour-jump {` line (since v1.3.1) had nested 58 rules inside it — the PDF viewer bar, the editor suggestion list, the `curl` action bar and the tour step input never got their styles. They apply again, and the suggestion list is now anchored to the caret, follows scrolling and flips above the last line.
+- **Published like this**: the flow is verified against a simulated GitHub API (60 checks) plus a live cross-origin preflight to `api.github.com`; the request bodies follow GitHub's REST documentation.
 
 ## v1.3.7 — PDF embeds fixed for real browsers
 
