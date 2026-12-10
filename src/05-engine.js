@@ -36,7 +36,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.5',
+      version: '1.3.6',
       author: '',
       icon: '✦',
     },
@@ -462,6 +462,15 @@ const Lumen = (() => {
     // All block openers are anchored to the start of a line (^... with /gm),
     // so mentioning ":::flow" in a heading or mid-sentence never triggers a block.
 
+    // v1.3.6 — PDF embed: :::pdf\nfile://ID\n::: → a viewer frame.
+    // The src stays a short data-pdf reference; initializePdfViewers()
+    // resolves it to a blob URL for the iframe (data: PDFs don't load
+    // inside <embed> in Chromium, and file: is stripped by the sanitizer).
+    md = md.replace(/^:::pdf[ \t]*\n[ \t]*(file:\/\/[a-z0-9]+)[ \t]*\n^:::[ \t]*$/gm, (m, ref) => {
+      const nm = (window.fileStoreNameForPdf && window.fileStoreNameForPdf(ref)) || 'document.pdf';
+      return `<div class="pdf-viewer" data-pdf="${ref}"><div class="pdf-bar"><span class="pdf-name">📄 ${nm}</span><button type="button" class="pdf-open">↗ Open</button><button type="button" class="pdf-save">⬇ Save</button></div><iframe class="pdf-frame" title="PDF document"></iframe></div>`;
+    });
+
     // Callouts: :::tip / :::info / :::warning / :::danger / :::quote
     md = md.replace(/^:::(tip|info|warning|danger|quote)[ \t]*\n([\s\S]*?)^:::[ \t]*$/gm, (m, type, body) => {
       const icons = { tip: '✓', info: 'i', warning: '!', danger: '✕', quote: '"' };
@@ -790,13 +799,20 @@ const Lumen = (() => {
     // Unicode bidi algorithm otherwise reorders the Latin formula run
     // (E=mc² read as 'mc2 E='). Isolate every KaTeX node.
     html = html.replace(/(<span class="katex")/g, '$1 dir="ltr"');
+    // v1.3.6 — heal the old broken pdf-embed markup from earlier docs:
+    // it rendered as one dead line because the sanitizer strips file:
+    // src URIs. Swap the whole div for the real viewer (data-pdf ref).
+    html = html.replace(/<div class="pdf-embed"><embed src="file:\/\/([a-z0-9]+)"[^>]*><\/div>/g, (m, id) => {
+      const nm = fileStore[id] ? fileStore[id].name : 'document.pdf';
+      return `<div class="pdf-viewer" data-pdf="file://${id}"><div class="pdf-bar"><span class="pdf-name">📄 ${escapeHtml(nm)}</span><button type="button" class="pdf-open">↗ Open</button><button type="button" class="pdf-save">⬇ Save</button></div><iframe class="pdf-frame" title="PDF document"></iframe></div>`;
+    });
     // Resolve file:// references to their stored data URLs (so the editor source stays short)
     html = resolveFileRefs(html);
     // Wide tables scroll inside their own wrapper instead of stretching the page
     html = html.replace(/(<table\b[\s\S]*?<\/table>)/g, '<div class="table-wrap">$1</div>');
     return window.DOMPurify ? DOMPurify.sanitize(html, {
       ADD_TAGS: ['div', 'span', 'audio', 'video', 'source', 'embed', 'figure', 'figcaption', 'iframe', 'details', 'summary'],
-      ADD_ATTR: ['class', 'dir', 'data-page', 'data-code', 'data-spec', 'data-spec-url', 'data-endpoint', 'data-method', 'data-path', 'data-scheme', 'data-math-idx', 'data-display', 'data-tour', 'data-flow', 'data-slider', 'data-embed-id', 'data-embed-act', 'id', 'target', 'rel', 'aria-hidden', 'controls', 'src', 'srcdoc', 'type', 'width', 'height', 'style', 'sandbox', 'loading', 'allowfullscreen', 'referrerpolicy', 'open'],
+      ADD_ATTR: ['class', 'dir', 'data-page', 'data-code', 'data-spec', 'data-spec-url', 'data-endpoint', 'data-method', 'data-path', 'data-scheme', 'data-math-idx', 'data-display', 'data-tour', 'data-flow', 'data-slider', 'data-embed-id', 'data-embed-act', 'data-pdf', 'data-ready', 'title', 'id', 'target', 'rel', 'aria-hidden', 'controls', 'src', 'srcdoc', 'type', 'width', 'height', 'style', 'sandbox', 'loading', 'allowfullscreen', 'referrerpolicy', 'open'],
     }) : html;
   }
 
@@ -805,15 +821,28 @@ const Lumen = (() => {
   // The editor source references them as file://ID — short and clean.
   // At render time, resolveFileRefs() swaps them back to data URLs.
   const fileStore = {};  // { id: { name, type, dataUrl } }
+  window.fileStoreNameForPdf = (ref) => {
+    const m = String(ref).match(/file:\/\/([a-z0-9]+)/);
+    return m && fileStore[m[1]] ? fileStore[m[1]].name : null;
+  };
   // (defined early so save()/load() can reference it)
   let fileStoreHydration = null; // tracks persistFileStore() so init() can await it
 
   function resolveFileRefs(html) {
-    // Replace file://ID in src="..." and href="..." attributes with the stored data URL
-    return html.replace(/\bfile:\/\/([a-z0-9]+)/g, (m, id) => {
+    // Replace file://ID in src="..." and href="..." attributes with the stored data URL.
+    // v1.3.6 — data-pdf="file://ID" keeps its reference: the PDF viewer
+    // resolves it at init time (a data: URL there breaks the viewer lookup).
+    // Protect data-pdf attributes first, resolve the rest, restore them.
+    const kept = [];
+    html = html.replace(/data-pdf="file:\/\/[a-z0-9]+"/g, (m) => {
+      kept.push(m);
+      return '\u0001PDF' + (kept.length - 1) + '\u0001';
+    });
+    html = html.replace(/\bfile:\/\/([a-z0-9]+)/g, (m, id) => {
       const f = fileStore[id];
       return f ? f.dataUrl : m;
     });
+    return html.replace(/\u0001PDF(\d+)\u0001/g, (m, i) => kept[+i]);
   }
 
   // Resolve a single file://ID url to its data URL (used by tour images etc.)
@@ -1027,6 +1056,7 @@ const Lumen = (() => {
     initializeCurlRunners($('#page'));
     initializeFlows($('#page'));
     initializeEmbeds($('#page'));
+    initializePdfViewers($('#page'));
 
     // v1.3 — smart dates in this page's text
     // v1.3.2 — chips come only from explicit Date()/Time() wrappers in the
@@ -1495,6 +1525,43 @@ const Lumen = (() => {
     track.style.transform = `translateX(${offset}%)`;
     slider.dataset.current = idx;
     dots.forEach((d, i) => d.classList.toggle('active', i === idx));
+  }
+
+  // -------- PDF viewers (:::pdf file://ID) --------
+  // The iframe loads the stored PDF through a blob URL; the bar offers
+  // Open (new tab) and Save. data: PDFs don't render in <embed> in
+  // Chromium, so the blob + iframe path is the reliable one.
+  function initializePdfViewers(rootEl) {
+    rootEl.querySelectorAll('.pdf-viewer').forEach(wrap => {
+      if (wrap.dataset.ready) return;
+      wrap.dataset.ready = '1';
+      const ref = wrap.dataset.pdf || '';
+      const m = ref.match(/file:\/\/([a-z0-9]+)/);
+      const rec = m ? fileStore[m[1]] : null;
+      if (!rec) {
+        wrap.innerHTML = '<div class="pdf-missing">PDF not found in this document (re-upload the file to fix the embed)</div>';
+        return;
+      }
+      const bytes = decodeDataUrl(rec.dataUrl);
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const frame = wrap.querySelector('.pdf-frame');
+      if (frame) { frame.src = url; frame.srcdoc = undefined; }
+      const name = wrap.querySelector('.pdf-name');
+      if (name && rec.name) name.textContent = '📄 ' + rec.name;
+      wrap.querySelectorAll('.pdf-open,.pdf-save').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (btn.classList.contains('pdf-open')) {
+            const w = window.open(url, '_blank');
+            if (!w) toast('Pop-up blocked — allow pop-ups to open the PDF', '⚠');
+          } else {
+            const a = document.createElement('a');
+            a.href = url; a.download = rec.name || 'document.pdf';
+            document.body.appendChild(a); a.click(); a.remove();
+          }
+        });
+      });
+    });
   }
 
   // -------- Local HTML embeds (:::embed file://ID) --------
@@ -3511,18 +3578,18 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     const freq = docDictionary();
     const cand = Object.keys(freq).filter(w => w !== lower && w.length >= 3);
     if (!cand.length) return [];
-    const items = [];
-    // completions: the dictionary words the current word starts with,
-    // best first, at most two — they are rows 2 and 3
+    // v1.3.6 — clean autocomplete, ranked like a real editor:
+    // frequency first, then the SHORTEST word (typing 'th' shows 'the'
+    // before 'their'), never a longer word when a short one fits.
     const compls = cand.filter(w => w.startsWith(lower) && w.length > lower.length)
-      .sort((a, b) => (freq[b] - freq[a]) || a.localeCompare(b)).slice(0, 2);
-    // spelling fix: close to a frequent dictionary word
-    const fix = cand.map(w => ({ w, d: wordEditDistance(lower, w), f: freq[w] }))
-      .filter(x => x.d > 0 && x.d <= (lower.length > 6 ? 2 : 1))
-      .sort((a, b) => (a.d - b.d) || (b.f - a.f) || a.w.localeCompare(b.w))[0];
-    compls.forEach(w => items.push({ start, end: start + tok.length, insert: w, label: w, kind: 'word', hint: 'complete' }));
-    if (fix && !compls.some(w => w === fix.w)) {
-      if (items.length < 3) items.push({ start, end: start + tok.length, insert: fix.w, label: fix.w, kind: 'word', hint: 'did you mean' });
+      .sort((a, b) => (freq[b] - freq[a]) || (a.length - b.length) || a.localeCompare(b)).slice(0, 3);
+    const items = compls.map(w => ({ start, end: start + tok.length, insert: w, label: w, kind: 'word' }));
+    if (items.length < 3) {
+      // only when nothing completes: one spelling fix, still label-only
+      const fix = cand.map(w => ({ w, d: wordEditDistance(lower, w), f: freq[w] }))
+        .filter(x => x.d > 0 && x.d <= (lower.length > 6 ? 2 : 1))
+        .sort((a, b) => (a.d - b.d) || (b.f - a.f) || (a.w.length - b.w.length) || a.w.localeCompare(b.w))[0];
+      if (fix) items.push({ start, end: start + tok.length, insert: fix.w, label: fix.w, kind: 'word' });
     }
     return items.slice(0, 3);
   }
@@ -3552,7 +3619,6 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     ghost.innerHTML = '<div class="ap-title">⇥ Tab</div>' + apItems.map((it, i) =>
       '<button type="button" class="ap-item" data-i="' + i + '">' +
       '<span class="ap-label">' + escapeHtml(it.label) + '</span>' +
-      (it.hint ? '<span class="ap-hint">' + escapeHtml(it.hint) + '</span>' : '') +
       '</button>').join('');
     ghost.querySelectorAll('.ap-item').forEach(btn => {
       btn.addEventListener('mousedown', (e) => { e.preventDefault(); apIndex = +btn.dataset.i; acceptAutoPattern(); });
@@ -3657,6 +3723,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     initializeFlows($('#editorPreview'));
     initializeEmbeds($('#editorPreview'));
     initializeCurlRunners($('#editorPreview'));
+    initializePdfViewers($('#editorPreview'));
     // v1.3 — data tables + smart dates inside the editor preview
     $('#editorPreview').querySelectorAll('.datatable').forEach(dt => {
       if (!dt.dataset.done) { initDataTable(dt, decodeURIComponent(dt.dataset.csv)); dt.dataset.done = '1'; }
@@ -4034,7 +4101,10 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       } else if (videoExts.includes(ext)) {
         return `<video controls src="${fileRef}"></video>`;
       } else if (ext === 'pdf') {
-        return `<div class="pdf-embed"><embed src="${fileRef}" type="application/pdf" width="100%" height="600"></div>`;
+        // v1.3.6 — a :::pdf block renders a real viewer (see
+        // preprocessMarkdown); the old <embed> HTML never survived
+        // sanitizing with a usable src.
+        return `:::pdf\nfile://${id}\n:::`;
       }
     }
 
@@ -5257,7 +5327,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.5', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.6', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
