@@ -2106,18 +2106,35 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
    v1.3 — SMART DATES, DATA TABLES, MATH BOX, PASSWORD MODAL
    ============================================================ */
 
-/* --- smart dates --- */
+/* --- smart dates & times: visible framed badges --- */
 .smart-date {
-  border-bottom: 1px dashed color-mix(in srgb, var(--accent-text, var(--accent)) 65%, transparent);
+  display: inline-block;
   cursor: help;
-  padding: 0 1px;
-  border-radius: 2px;
+  padding: 0.1em 0.45em;
+  margin: 0 0.12em;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent-text, var(--accent)) 55%, transparent);
+  background: color-mix(in srgb, var(--accent-text, var(--accent)) 9%, transparent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .smart-date:hover, .smart-date:focus-visible {
   background: var(--accent-dim);
-  border-bottom-style: solid;
+  border-color: var(--accent-text, var(--accent));
   outline: none;
 }
+.smart-date::before {
+  content: '';
+  margin-inline-end: 0.3em;
+  font-size: 0.9em;
+  opacity: .9;
+}
+.smart-time {
+  border-color: color-mix(in srgb, var(--c-info) 55%, transparent);
+  background: color-mix(in srgb, var(--c-info) 10%, transparent);
+}
+.smart-time::before { content: '🕐'; font-size: 0.85em; }
+.smart-date:not(.smart-time)::before { content: '📅'; font-size: 0.85em; }
 .date-popover {
   position: absolute;
   z-index: 620;
@@ -2236,6 +2253,50 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
   .smart-date { border-bottom: none; }
   .dt-table td[data-bar]::after { display: none; }
 }
+
+/* ============================================================
+   v1.3.1 — EMOJI PICKER, TOUR STEP INPUT
+   ============================================================ */
+.emoji-wrap { display: inline-flex; align-items: center; gap: 4px; position: relative; }
+.emoji-btn {
+  width: 30px; height: 30px; border-radius: 6px; cursor: pointer; font-size: 15px;
+  border: 1px solid var(--border, #262b36); background: transparent; color: inherit;
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+}
+.emoji-btn:hover { border-color: var(--accent); background: var(--accent-dim); }
+.emoji-picker {
+  position: absolute; z-index: 650; width: 272px; padding: 10px;
+  background: var(--bg-2, #14171f); color: var(--fg, #c7ccd6);
+  border: 1px solid var(--border, #262b36); border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+}
+.emoji-search {
+  width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12.5px; margin-bottom: 8px;
+  border-radius: 6px; border: 1px solid var(--border, #262b36);
+  background: var(--bg, #0b0d12); color: inherit; outline: none;
+}
+.emoji-search:focus { border-color: var(--accent); }
+.emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; max-height: 208px; overflow-y: auto; }
+.emoji-opt {
+  aspect-ratio: 1; font-size: 17px; border: 0; background: transparent; color: inherit;
+  border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.emoji-opt:hover { background: var(--accent-dim); }
+.emoji-empty { grid-column: 1 / -1; font-size: 12px; opacity: .65; padding: 8px 2px; }
+
+/* tour: step jump input */
+.tour-jump-bad { border-color: var(--c-danger) !important; color: var(--c-danger); }
+.tour-controls { display: flex; align-items: center; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.tour-jump {
+.tour-jump {
+  width: 64px; padding: 4px 8px; font-size: 12.5px; text-align: center;
+  border-radius: 6px; border: 1px solid var(--border, #262b36);
+  background: var(--bg, #0b0d12); color: inherit; outline: none;
+}
+.tour-jump:focus { border-color: var(--accent); }
+.tour-controls { gap: 8px; }
+
+@media print { .emoji-btn, .emoji-picker { display: none !important; } }
 </style>
 </head>
 <body>
@@ -2485,7 +2546,6 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
         <div class="btn-row">
           <button class="btn" id="exportJsonBtn" type="button">Export JSON</button>
           <button class="btn" id="importJsonBtn" type="button">Import JSON</button>
-          <button class="btn" id="exportJsonEncryptedBtn" type="button">🔒 Encrypted backup</button>
           <button class="btn" id="versionsOpenBtn" type="button">⏱ History</button>
           <button class="btn" id="resetBtn" type="button">Reset to defaults</button>
         </div>
@@ -3040,7 +3100,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.0',
+      version: '1.3.1',
       author: '',
       icon: '✦',
     },
@@ -3508,6 +3568,18 @@ const Lumen = (() => {
     // Each line: ![alt](url) followed by optional hotspots:  x%,y% -> stepNumber
     // Clicking a hotspot jumps to that step. Shows an app "in work" using only images.
     md = md.replace(/^:::tour[ \t]*\n([\s\S]*?)^:::[ \t]*$/gm, (m, body) => {
+      // JSON body form: { "steps": [ { "url": ..., "alt": ..., "hotspots": [...] } ] }
+      const trimmedBody = (body || '').trim();
+      if (trimmedBody.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(trimmedBody);
+          const js = (parsed && parsed.steps && parsed.steps.length) ? parsed.steps : [];
+          if (js.length) {
+            const steps = js.map(s => ({ alt: s.alt || '', url: s.url || '', hotspots: Array.isArray(s.hotspots) ? s.hotspots : [] }));
+            return `<div class="tour" data-tour="${encodeURIComponent(JSON.stringify(steps))}"><div class="tour-loading">Loading walkthrough…</div></div>`;
+          }
+        } catch (e) { /* fall through to the line syntax */ }
+      }
       const lines = (body || '').trim().split('\n').filter(l => l.trim());
       const steps = [];
       lines.forEach(line => {
@@ -4391,10 +4463,13 @@ const Lumen = (() => {
 
       const controls = document.createElement('div');
       controls.className = 'tour-controls';
+      // v1.3.1 — the counter is now an editable input: type a step number
+      // and press Enter to jump. Clicking arrows/dots still works too.
       controls.innerHTML =
         '<button class="tour-btn prev" type="button" title="Previous step" aria-label="Previous step">‹</button>' +
         '<div class="tour-dots">' + steps.map((_, i) => `<button type="button" class="tour-dot${i === 0 ? ' active' : ''}" data-i="${i}" aria-label="Go to step ${i + 1}"></button>`).join('') + '</div>' +
-        '<span class="tour-counter" aria-live="polite">1 / ' + steps.length + '</span>' +
+        '<input class="tour-jump" type="text" inputmode="numeric" pattern="[0-9]*" value="1" aria-label="Step number — type and press Enter" title="Type a step number and press Enter">' +
+        '<span class="tour-counter" aria-live="polite">/ ' + steps.length + '</span>' +
         '<button class="tour-btn next" type="button" title="Next step" aria-label="Next step">›</button>';
       tour.innerHTML = '';
       tour.appendChild(stage);
@@ -4425,7 +4500,9 @@ const Lumen = (() => {
         img.alt = s.alt || '';
         caption.textContent = (current + 1) + '. ' + (s.alt || '');
         caption.style.display = s.alt ? '' : 'none';
-        controls.querySelector('.tour-counter').textContent = (current + 1) + ' / ' + steps.length;
+        controls.querySelector('.tour-counter').textContent = '/ ' + steps.length;
+        const jump = controls.querySelector('.tour-jump');
+        if (jump && document.activeElement !== jump) jump.value = String(current + 1);
         // The arrows fade out at the first / last step
         controls.querySelector('.prev').disabled = current === 0;
         controls.querySelector('.next').disabled = current === steps.length - 1;
@@ -4440,6 +4517,25 @@ const Lumen = (() => {
       controls.querySelector('.prev').addEventListener('click', () => show(current - 1));
       controls.querySelector('.next').addEventListener('click', () => show(current + 1));
       controls.querySelectorAll('.tour-dot').forEach(d => d.addEventListener('click', () => show(parseInt(d.dataset.i))));
+      // v1.3.1 — keyboard jump: number + Enter (also accepts arrows while focused)
+      const jump = controls.querySelector('.tour-jump');
+      jump.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const n = parseInt(jump.value, 10);
+          if (!isNaN(n) && n >= 1 && n <= steps.length) {
+            show(n - 1);
+            jump.blur();
+          } else {
+            // out of range: flash the input and restore the current step
+            jump.classList.add('tour-jump-bad');
+            setTimeout(() => jump.classList.remove('tour-jump-bad'), 500);
+            jump.value = String(current + 1);
+          }
+        } else if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); show(current + 1); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); show(current - 1); }
+      });
+      jump.addEventListener('focus', () => jump.select());
       show(0);
     });
   }
@@ -5340,7 +5436,8 @@ const Lumen = (() => {
   function parseSmartDate(s) {
     // Returns { date: Date, matched: string, ambiguous?: 'dm'|'md', iso?: bool } or null
     const str = String(s || '').trim();
-    if (!str || str.length < 6 || str.length > 44) return null;
+    // times can be as short as 4 chars ("9:15"); dates need >= 6
+    if (!str || str.length < 4 || str.length > 44) return null;
     const now = new Date();
     let m;
     // ISO first — unambiguous: 2026-12-09, 2026-12-09T14:30, 2026-12-09 14:30
@@ -5382,11 +5479,27 @@ const Lumen = (() => {
     if (m) { const mo = MONTHS[m[2].slice(0, 3).toLowerCase()]; if (mo !== undefined) return mk(+m[1], mo + 1, +m[3]); }
     m = str.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4}),?$/);
     if (m) { const mo = MONTHS[m[1].slice(0, 3).toLowerCase()]; if (mo !== undefined) return mk(+m[2], mo + 1, +m[3]); }
-    // Time only: 14:30, 14:30:05, 2:30pm, 9 am
-    m = str.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?$/i);
-    if (m && !m[4]) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), +m[1] % 24, +m[2], +(m[3] || 0)); return { date: d, matched: str, timeOnly: true }; }
-    m = str.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
-    if (m) { let h = +m[1] % 12; if (m[3].toLowerCase() === 'pm') h += 12; const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, +(m[2] || 0)); return { date: d, matched: str, timeOnly: true }; }
+    // Time only — broad match: 13:00, 14:30:05, 2:30pm, 9 am, 01:00AM,
+    // 1 A.M., 12 noon, 12 midnight (dots, spaces or none before the meridiem).
+    m = str.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(a|p)\.?m\.?|\s*noon|\s*midnight)?$/i);
+    if (m) {
+      let h = +m[1];
+      const mer = (m[4] || '').toLowerCase();
+      const special = (m[3] === undefined && !m[4]) ? null : null;
+      const word = (str.match(/noon|midnight/i) || [])[0];
+      const isNoon = word === 'noon', isMid = word === 'midnight';
+      if (isNoon) h = 12;
+      else if (isMid) h = 0;
+      else if (mer) { h = h % 12; if (mer === 'p') h += 12; }
+      else h = h % 24;
+      if (h > 23 || +m[2] > 59 || (m[3] !== undefined && +m[3] > 59)) return null;
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, +m[2], +(m[3] || 0));
+      return { date: d, matched: str, timeOnly: true };
+    }
+    m = str.match(/^(\d{1,2})\s*(a|p)\.?m\.?$/i);
+    if (m) { let h = +m[1] % 12; if (m[2].toLowerCase() === 'p') h += 12; const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 0); return { date: d, matched: str, timeOnly: true }; }
+    m = str.match(/^\d{1,2}\s*(noon|midnight)$/i);
+    if (m) { const h = m[1].toLowerCase() === 'noon' ? 12 : 0; const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 0); return { date: d, matched: str, timeOnly: true }; }
     return null;
 
     function mk(a, b, yy, kind, otherKind) {
@@ -5447,16 +5560,28 @@ const Lumen = (() => {
           const phrase = words.join(' ');
           const clean = phrase.replace(/^[({["“'‘]+|[\s.,;:!?)"”'’]+$/g, '');
           const hit = parseSmartDate(clean);
-          if (hit && !hit.timeOnly && hit.date.getFullYear() > 1999 && hit.date.getFullYear() < 2100) {
-            const iso = hit.date.getFullYear() + '-' + String(hit.date.getMonth() + 1).padStart(2, '0') + '-' + String(hit.date.getDate()).padStart(2, '0');
+          if (hit && ((hit.timeOnly) || (hit.date.getFullYear() > 1999 && hit.date.getFullYear() < 2100))) {
             const span = document.createElement('time');
-            span.className = 'smart-date';
-            span.dateTime = iso;
-            span.textContent = phrase;
-            span.title = 'Date — click for details';
+            if (hit.timeOnly) {
+              // Time badge: Time(13:00) — a visible chip with a clock label
+              const hh = String(hit.date.getHours()).padStart(2, '0');
+              const mm = String(hit.date.getMinutes()).padStart(2, '0');
+              const ss = hit.date.getSeconds() ? ':' + String(hit.date.getSeconds()).padStart(2, '0') : '';
+              span.className = 'smart-date smart-time';
+              span.dateTime = hh + ':' + mm + ss;
+              span.textContent = 'Time(' + phrase + ')';
+              span.title = 'Time — click for details';
+              span.dataset.time = hh + ':' + mm + ss;
+            } else {
+              const iso = hit.date.getFullYear() + '-' + String(hit.date.getMonth() + 1).padStart(2, '0') + '-' + String(hit.date.getDate()).padStart(2, '0');
+              span.className = 'smart-date';
+              span.dateTime = iso;
+              span.textContent = 'Date(' + phrase + ')';
+              span.title = 'Date — click for details';
+              span.dataset.iso = iso;
+              if (hit.ambiguous) span.dataset.ambiguous = '1';
+            }
             span.tabIndex = 0;
-            span.dataset.iso = iso;
-            if (hit.ambiguous) span.dataset.ambiguous = '1';
             frag.appendChild(span);
             i = need + 1; // move past the last word (its separator is the next index)
             matched = true;
@@ -5504,8 +5629,56 @@ const Lumen = (() => {
   function dateOutsideClick(e) { if (datePopoverEl && !e.target.closest('.date-popover')) closeDatePopover(); }
   function dateEsc(e) { if (e.key === 'Escape') closeDatePopover(); }
 
+  function formatTimePopover(hhmmss) {
+    const parts = hhmmss.split(':');
+    const h = +parts[0], m = +parts[1], s = +(parts[2] || 0);
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    const mer = h < 12 ? 'AM' : 'PM';
+    const two = (n) => String(n).padStart(2, '0');
+    return {
+      h24: two(h) + ':' + two(m) + (s ? ':' + two(s) : ''),
+      h12: h12 + ':' + two(m) + (s ? ':' + two(s) : '') + ' ' + mer,
+      minutes: h * 60 + m,
+      seconds: h * 3600 + m * 60 + s,
+    };
+  }
+
+  function openTimePopover(el) {
+    closeDatePopover();
+    const t = formatTimePopover(el.dataset.time);
+    datePopoverEl = document.createElement('div');
+    datePopoverEl.className = 'date-popover';
+    datePopoverEl.setAttribute('role', 'dialog');
+    datePopoverEl.innerHTML =
+      '<div class="dp-head">Time</div>' +
+      '<div class="dp-long">' + escapeHtml(t.h24) + '</div>' +
+      '<table class="dp-table"><tbody>' +
+      '<tr><th>24h</th><td>' + escapeHtml(t.h24) + '</td></tr>' +
+      '<tr><th>12h</th><td>' + escapeHtml(t.h12) + '</td></tr>' +
+      '<tr><th>Min</th><td>' + t.minutes + ' since midnight</td></tr>' +
+      '</tbody></table>' +
+      '<div class="dp-actions"><button type="button" class="dp-btn" data-act="copytime">Copy ' + escapeHtml(t.h24) + '</button></div>';
+    document.body.appendChild(datePopoverEl);
+    const r = el.getBoundingClientRect();
+    const pw = 300;
+    let left = Math.min(Math.max(8, r.left + window.scrollX), document.documentElement.scrollWidth - pw - 8);
+    let top = r.bottom + window.scrollY + 6;
+    if (top + 240 > window.scrollY + window.innerHeight) top = r.top + window.scrollY - 246;
+    datePopoverEl.style.left = left + 'px';
+    datePopoverEl.style.top = top + 'px';
+    datePopoverEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dp-btn');
+      if (!btn) return;
+      e.stopPropagation();
+      if (btn.dataset.act === 'copytime') { navigator.clipboard && navigator.clipboard.writeText(t.h24); toast('Copied ' + t.h24, '🕐'); }
+    });
+    setTimeout(() => document.addEventListener('click', dateOutsideClick), 0);
+    document.addEventListener('keydown', dateEsc);
+  }
+
   function openDatePopover(el) {
     closeDatePopover();
+    if (el.dataset.time) { openTimePopover(el); return; }
     const info = formatDatePopover(el.dataset.iso);
     const amb = el.dataset.ambiguous;
 
@@ -5979,28 +6152,6 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
 </scr`+`ipt></body></html>`;
   }
 
-  // ---- Encrypted JSON backup ----
-  async function exportJSONEncrypted() {
-    const ok = await uiConfirm({
-      title: 'Export an encrypted backup?',
-      message: 'The JSON backup will be encrypted with a password (AES-GCM, PBKDF2, 310k iterations). If you lose the password the file cannot be recovered.',
-      okLabel: 'Continue',
-    });
-    if (!ok) return;
-    const pw = await promptPassword('Choose a password for the backup');
-    if (pw === null) return;
-    if (pw.length < 4) { toast('Password too short (4+ characters)', '⚠'); return; }
-    const data = { pages: state.pages, bookmarks: state.bookmarks, annotations: state.annotations, doc: state.doc, fileStore: fileStore, version: 1, exportedAt: new Date().toISOString() };
-    const json = JSON.stringify(data, null, 2);
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const key = await deriveKey(pw, salt, 310000);
-    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(json));
-    const payload = { lumen: 1, alg: 'AES-GCM', kdf: 'PBKDF2-SHA256', iter: 310000, salt: b64(salt), iv: b64(iv), data: b64(ct) };
-    downloadText(JSON.stringify(payload, null, 2), 'lumen-backup-encrypted.json', 'application/json');
-    toast('Exported encrypted backup');
-  }
-
   // ---- password prompt via a small dialog (never window.prompt) ----
   let pwResolve = null;
   let confirmRequiredForPw = false;
@@ -6033,32 +6184,6 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     closeModal('pwModal');
     if (pwResolve) { pwResolve(v); pwResolve = null; }
   }
-  async function importEncryptedJSON(file) {
-    try {
-      const payload = JSON.parse(await file.text());
-      if (!payload || payload.lumen !== 1 || !payload.data) { toast('Not an encrypted Lumen backup', '⚠'); return; }
-      const pw = await promptPassword('Password for this backup');
-      if (pw === null || pw === '') { toast('Cancelled'); return; }
-      const key = await deriveKey(pw, unb64(payload.salt), payload.iter || 310000);
-      let pt;
-      try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(payload.iv) }, key, unb64(payload.data)); }
-      catch (e) { toast('Wrong password', '⚠'); return; }
-      const data = JSON.parse(dec.decode(pt));
-      if (!data.pages) { toast('Decrypted, but no pages found', '⚠'); return; }
-      snapshot('Before encrypted import');
-      state.pages = data.pages;
-      state.bookmarks = data.bookmarks || [];
-      state.annotations = data.annotations || {};
-      if (data.doc) Object.assign(state.doc, data.doc);
-      applyDocSettings();
-      buildSearchIndex();
-      save();
-      renderSidebar();
-      go(state.pages[0] ? state.pages[0].id : null);
-      toast('Imported encrypted backup (' + state.pages.length + ' pages)');
-    } catch (err) { toast('Invalid encrypted file', '⚠'); }
-  }
-
   // ---- Encrypt the exported standalone HTML ----
   async function exportSingleHTMLSecure() {
     const pw = await promptPassword('Password for the exported HTML file', true);
@@ -6356,6 +6481,136 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   // Dropped files are stored in fileStore (in memory + IndexedDB).
   // The editor source gets a SHORT reference like ![name](file://abc123) — no base64 clutter.
   // At render time, resolveFileRefs() swaps file:// back to the data URL.
+  // ================================================================
+  // v1.3.1 — EMOJI PICKER for the three icon fields
+  // ================================================================
+  const EMOJI_PALETTE = [
+    // documents & knowledge
+    '📄', '📚', '📖', '📝', '🗒', '🗂', '📁', '档案', '🔖', '📎', '🖇', '📐', '📏', '✂', '🖋', '✒', '📌', '🏷',
+    // tech
+    '⚙', '🛠', '🔧', '🔨', '💻', '🖥', '⌨', '🖱', '💾', '💿', '🔌', '🔋', '🤖', '🧠', '⚡', '🔌', '📡', '🛰',
+    // science
+    '🔬', '🔭', '🧪', '🧬', '⚛', '🌍', '🌎', '🌌', '🚀', '✈', '🛳', '🚗', '🚲', '🛴', '⚡', '🔥', '💧', '🧊',
+    // symbols
+    '✦', '✧', '★', '☆', '✨', '💡', '🔑', '🗝', '🔒', '🔓', '🛡', '⚔', '🎯', '🧭', '🗺', '📍', '📈', '📉', '📊',
+    // nature
+    '🌱', '🌿', '🍀', '🌸', '🌻', '🌴', '🌵', '🌊', '❄', '☀', '🌙', '⭐', '🌈', '🍃', '🍂', '🪐',
+    // life & people
+    '👋', '👍', '👏', '🙏', '💪', '🧑', '👩', '🧓', '👶', '🎉', '🎁', '🏆', '🥇', '☕', '🍵', '🍕', '🍜', '🎂',
+    // clock & arrows
+    '⏰', '⏳', '🕰', '🕐', '📅', '📆', '🗓', '⌛', '➡', '⬅', '⬆', '⬇', '↔', '↕', '🔁', '🔄',
+    // status
+    '✅', '❌', '⚠', '🚫', '♻', '💯', '🎪', '🎭', '🎨', '🎬', '🎵', '🎶', '🔔', '🔕',
+  ];
+  const EMOJI_KEYWORDS = {
+    '📄': 'page doc file paper', '📚': 'books library docs', '📖': 'book read open',
+    '📝': 'note write memo edit', '🗒': 'notepad notes list', '🗂': 'folder files organize',
+    '📁': 'folder file directory', '🔖': 'bookmark', '📎': 'clip attach paperclip',
+    '⚙': 'settings gear config', '🛠': 'tools build fix', '🔧': 'tool wrench fix',
+    '💻': 'computer laptop code dev', '🖥': 'desktop monitor screen', '⌨': 'keyboard',
+    '💾': 'save disk floppy', '🤖': 'robot ai bot', '🧠': 'brain ai mind',
+    '⚡': 'power fast energy bolt', '🔒': 'lock secure password private',
+    '🔑': 'key password access', '🔓': 'unlock open', '🛡': 'shield security',
+    '🚀': 'rocket launch ship fast', '🔬': 'science microscope lab',
+    '🧪': 'test lab experiment', '🧬': 'dna biology', '🌍': 'world globe earth',
+    '🌌': 'galaxy space universe', '✨': 'sparkle magic new', '💡': 'idea bulb tip',
+    '📈': 'chart growth up analytics', '📉': 'chart down decline', '📊': 'data chart bars analytics',
+    '🌱': 'plant grow start seed', '🎉': 'party celebrate launch release',
+    '✅': 'check done complete ok', '❌': 'cross no error fail', '⚠': 'warning caution alert',
+    '🚫': 'forbidden blocked no', '⏰': 'clock time alarm', '📅': 'calendar date event',
+    '🎯': 'target goal aim', '🧭': 'compass navigation direction', '🗺': 'map guide',
+    '📍': 'pin location place', '⭐': 'star favorite', '🌈': 'rainbow colors',
+    '🔥': 'fire hot trending', '❄': 'snow cold winter', '☀': 'sun day',
+    '🌙': 'moon night dark', '☕': 'coffee break', '🏆': 'trophy win award',
+    '🔔': 'bell notification alert', '♻': 'recycle eco green', '💯': 'hundred perfect',
+  };
+
+  let emojiPickerEl = null;
+  function closeEmojiPicker() {
+    if (emojiPickerEl) { emojiPickerEl.remove(); emojiPickerEl = null; }
+    document.removeEventListener('mousedown', emojiOutside, true);
+  }
+  function emojiOutside(e) {
+    if (emojiPickerEl && !e.target.closest('.emoji-picker') && !e.target.closest('.emoji-anchor')) closeEmojiPicker();
+  }
+  function openEmojiPicker(input) {
+    closeEmojiPicker();
+    emojiPickerEl = document.createElement('div');
+    emojiPickerEl.className = 'emoji-picker';
+    emojiPickerEl.innerHTML =
+      '<input type="search" class="emoji-search" placeholder="Search emoji — try book, lock, chart…" aria-label="Search emoji">' +
+      '<div class="emoji-grid" role="listbox" aria-label="Emoji"></div>';
+    document.body.appendChild(emojiPickerEl);
+    const r = input.getBoundingClientRect();
+    emojiPickerEl.style.left = Math.max(8, Math.min(r.left, window.scrollX + window.innerWidth - 280)) + 'px';
+    emojiPickerEl.style.top = (r.bottom + window.scrollY + 4) + 'px';
+
+    const grid = emojiPickerEl.querySelector('.emoji-grid');
+    const search = emojiPickerEl.querySelector('.emoji-search');
+    const filter = EMOJI_PALETTE.slice(); // mutable copy
+    function renderGrid() {
+      const q = search.value.trim().toLowerCase();
+      const list = q
+        ? EMOJI_PALETTE.filter(em => {
+            const kw = EMOJI_KEYWORDS[em] || '';
+            return em.includes(q) || kw.includes(q) || (em.codePointAt(0) && [...em].map(c => c.codePointAt(0).toString(16)).join(' ').includes(q));
+          })
+        : filter;
+      grid.innerHTML = list.map(em => '<button type="button" class="emoji-opt" data-emoji="' + em + '" role="option" aria-label="' + em + '">' + em + '</button>').join('') || '<div class="emoji-empty">No match — type a word like “book” or clear the search.</div>';
+      grid.querySelectorAll('.emoji-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          input.value = btn.dataset.emoji;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.focus();
+          closeEmojiPicker();
+        });
+      });
+    }
+    search.addEventListener('input', renderGrid);
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); closeEmojiPicker(); input.focus(); }
+      if (e.key === 'Enter') { e.preventDefault(); const first = grid.querySelector('.emoji-opt'); if (first) first.click(); }
+    });
+    renderGrid();
+    setTimeout(() => { search.focus(); document.addEventListener('mousedown', emojiOutside, true); }, 0);
+  }
+
+  function attachEmojiPicker(input) {
+    if (!input) return;
+    input.classList.add('emoji-anchor');
+    input.autocomplete = 'off';
+    // a small button to the right of the field
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'emoji-btn';
+    btn.title = 'Pick an emoji';
+    btn.setAttribute('aria-label', 'Pick an emoji');
+    btn.textContent = '🙂';
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (emojiPickerEl) closeEmojiPicker(); else openEmojiPicker(input);
+    });
+    // wrap field + button in a flex row without breaking existing layout
+    if (input.parentNode && getComputedStyle(input.parentNode).display !== 'flex') {
+      const wrap = document.createElement('span');
+      wrap.className = 'emoji-wrap';
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      wrap.appendChild(btn);
+    } else {
+      input.insertAdjacentElement('afterend', btn);
+    }
+  }
+
+  function insertAtCursor(ta, text) {
+    const start = ta.selectionStart, end = ta.selectionEnd;
+    ta.value = ta.value.slice(0, start) + text + ta.value.slice(end);
+    const caret = start + text.length;
+    ta.selectionStart = ta.selectionEnd = caret;
+    ta.focus();
+  }
+
   async function handleFileDrop(files) {
     const ta = $('#editorText');
     const fileArr = Array.from(files);
@@ -7488,6 +7743,34 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       }
     });
     // Keyboard shortcuts in editor: Ctrl+B bold, Ctrl+I italic, Ctrl+K page link
+    // v1.3.1 — paste images (and files) straight into the editor.
+    // A copied screenshot arrives as an image/* clipboard item with no
+    // filename, so we synthesise one (pasted-1.png) and run the same
+    // upload pipeline as a dropped file. Text paste is untouched.
+    editorText.addEventListener('paste', async (e) => {
+      const items = [...(e.clipboardData ? e.clipboardData.items : [])];
+      const fileItems = items.filter(it => it.kind === 'file' && /^image\//.test(it.type));
+      if (!fileItems.length) return; // plain text paste — default behaviour
+      e.preventDefault();
+      let pasted = 0;
+      for (const it of fileItems) {
+        const file = it.getAsFile();
+        if (!file) continue;
+        pasted++;
+        const ext = (it.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') || 'png';
+        const named = new File([file], 'pasted-' + Date.now() + '-' + pasted + '.' + ext, { type: file.type || 'image/' + ext });
+        try {
+          const snippet = await fileToMarkdownSnippet(named);
+          if (snippet) insertAtCursor(editorText, '\n' + snippet + '\n');
+        } catch (err) { toast('Paste failed: ' + err.message, '⚠'); }
+      }
+      if (pasted) {
+        toast('Pasted ' + pasted + ' image' + (pasted > 1 ? 's' : '') + ' — saved into the file store', '📋');
+        updateEditorPreview();
+        save();
+        updateStorageStats();
+      }
+    });
     editorText.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey) {
         const key = e.key.toLowerCase();
@@ -7539,6 +7822,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     const tbMathBox = $('#tbMathBox');
     if (tbMathBox) tbMathBox.addEventListener('click', () => openMathBox());
 
+    // v1.3.1 — emoji pickers on the three icon fields
+    ['#editorIcon', '#newDocIcon', '#docIcon'].forEach(sel => {
+      const input = $(sel);
+      if (input) attachEmojiPicker(input);
+    });
+
     // v1.3 — password modal
     const pwClose = $('#closePw');
     if (pwClose) pwClose.addEventListener('click', () => settlePassword(false));
@@ -7551,8 +7840,6 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       pwOverlay.addEventListener('click', (e) => { if (e.target.id === 'pwModal') settlePassword(false); });
       $('#pwInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); settlePassword(true); } });
     }
-    const jsonEncBtn = $('#exportJsonEncryptedBtn');
-    if (jsonEncBtn) jsonEncBtn.addEventListener('click', exportJSONEncrypted);
     const encOpt = $('#exportOptionEncrypted');
     if (encOpt) {
       encOpt.addEventListener('click', () => { closeModal('exportModal'); exportSingleHTMLSecure(); });
@@ -7601,7 +7888,6 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       const text = await file.text();
       try {
         const data = JSON.parse(text);
-        if (data.lumen === 1 && data.data) { importEncryptedJSON(file); return; }
         if (data.pages) {
           snapshot('Before JSON import');
           state.pages = data.pages;
@@ -7637,7 +7923,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.0', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.1', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -7897,7 +8183,6 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     setDateOrder,
     uiConfirm,
     exportSingleHTMLSecure,
-    exportJSONEncrypted,
     exportMarkdown,
     exportSingleHTML,
     exportJSON,
@@ -7923,7 +8208,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
   {
     "id": "cover",
     "title": "Lumen",
-    "subtitle": "A single-file static documentation engine · v1.3.0",
+    "subtitle": "A single-file static documentation engine · v1.3.1",
     "section": "Start",
     "icon": "✦",
     "tags": [
@@ -7955,7 +8240,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
       "changelog"
     ],
     "dir": "ltr",
-    "content": "# What's New\n\n## v1.3.0 — Smart dates, data tables, formula box, encryption\n\nFour big features and one bug fix.\n\n- **The E key now edits the current page.** It used to always open a blank new page — a bug. Press [kbd:E] to edit what you are reading, [kbd:N] to start a new page.\n- **Dates in text are live.** Write 12/10/2026, 2026-12-09, 10 Dec 2026 or December 25, 2026 and Lumen recognises them — click one for the full value in every format, with the relative distance (today, in 3 days) and, for ambiguous ones like 12/10/2026, a one-click flip between D/M/Y and M/D/Y readings. Pick your default in Settings → Date format.\n- **Data tables.** A ```datatable code block with CSV becomes an interactive table: click headers to sort, type to filter rows, show/hide columns, read per-column stats (sum, average, min–max), see data bars on numeric cells, copy or download the result as CSV. Cells support Excel-style formulas — =C2*25, =SUM(C), =AVG(D), MIN/MAX/COUNT/STDEV — computed in the browser.\n- **A math formula box.** Press [kbd:Ctrl+M] inside the editor for a dialog with a live KaTeX preview, a symbol palette (fractions, integrals, matrices) and Insert-into-page.\n- **Password-protected exports.** Export → Encrypted HTML produces a single file encrypted with AES-GCM + PBKDF2 (310,000 iterations) that opens with a password prompt in any browser, no tools. The JSON backup can be encrypted the same way and re-imported with the password.\n\n## v1.2.1 — Polish pass\n\nA round of fixes for the rough edges on every screen. There is nothing new to learn — things simply work the way they look like they should.\n\n- **Shortcuts cannot fire behind a dialog.** Single-key shortcuts are paused while a dialog, a menu or the editor is open, and while you type in any field. [kbd:Esc] now closes only the top layer (a menu first, then the dialog under it, then the editor) instead of wiping everything that is open.\n- **A real shortcut list on [kbd:?].** The `?` key opens a keyboard-shortcuts dialog; the command palette keeps [kbd:⌘K].\n- **Unsaved changes are never lost silently.** As soon as you edit a page the editor shows a dot and the words *Unsaved changes*. It asks before you close it, switch to another page or leave the file, and [kbd:Ctrl+S] saves as before.\n- **Delete, restore and reset ask inside the app.** The browser's own confirmation box is blocked in embedded previews and iframes, which used to make *Delete page* do nothing. Every confirmation is now an in-app dialog that starts on **Cancel**, so pressing Enter never confirms a destructive action by accident.\n- **A tidier top bar.** The buttons are grouped (save and edit, navigate, share), the duplicate `</>` export button is gone, and on narrower screens the actions that no longer fit move into a **⋯ More** menu.\n- **Phones.** The sidebar is a drawer with a dimmed backdrop, the top bar has a search button, the editor switches between **Write** and **Preview** instead of stacking two tiny panes, and the formatting toolbar can be hidden to give the text more room.\n- **Search and outline.** The search dropdown lines up under the field (and under the whole top bar on phones) with a header that shows the number of results and a close button. Outline cards, images, tour dots and export options all work from the keyboard.\n- **Reading progress on every page.** The status bar shows how far you are even on pages without headings, and *Last visited* refers to your previous visit instead of always saying *just now*.\n- **Readable colours.** Muted text, accent-coloured text, status colours and the smallest labels meet a 4.5:1 contrast ratio on all five themes, and a custom accent colour automatically gets a readable text variant.\n- **Links that behave like links.** Sidebar entries, the on-page outline, heading anchors and the previous / next buttons are real links with visible focus states; wide tables scroll inside their own box instead of stretching the page.\n\n## v1.2 — Live HTML embeds & real saving\n\n- **Drop an `.html` file → get a live page, not code.** Dropping or uploading an HTML file into the editor now embeds it as a *running, sandboxed page* — with **↗ Open** (new tab) and **⬇ Save** buttons right above it. The page source stays one short `:::embed file://…` block, and exports carry the file inside them, so the embed keeps working in shared copies.\n- **Ctrl+S now actually saves.** Outside the editor, [kbd:Ctrl+S] — or the new 💾 top-bar button — downloads a fresh standalone copy of the whole documentation: engine, pages, media, everything. This works even where the browser's own \"save page\" fails (blob previews, iframes, embedded web-views), and it works **inside exported files too**, so readers can save their own copy with one click.\n- **Moving documentation = moving one file.** Every export is a complete, self-contained Lumen file. Email it, put it on a USB stick, host it on any static server — double-click and it runs.\n\n:::tip\nThe 💾 button stays visible in viewer mode. Hand an exported file to your readers: they can save their own copy even if they never touch a keyboard shortcut.\n:::\n\n## v1.1 — \"Make it just work\"\n\nv1.1 is the \"make it just work\" release: every bug from the v1.0 notes is fixed, the biggest wishes are built, and the file is now assembled from clean source parts.\n\n## Fixed\n\n- **Uploads no longer blow up storage.** Media files now live in IndexedDB (hundreds of MB) instead of localStorage (~5MB), and big images are automatically downscaled on upload. Old documents migrate automatically.\n- **⌘K arrow keys keep the selection in sight.** The palette (and search) now scroll the highlighted item into view instead of letting it leave the screen.\n- **Overlays have visible close buttons.** The command palette, search dropdown, and image zoom all show a ✕ now — no more hunting for the shortcut.\n- **Mermaid diagrams follow your theme** (light themes get light diagrams).\n- A stack of small ones: duplicate heading anchors, TOC listener leak, density toggle not resetting, `\"` in titles breaking attributes, imports leaving you on a stale page, exports corrupted by literal `<\/script>` in content.\n\n## New\n\n:::card-grid\n:::card 🔒 Viewer mode\nPress [kbd:V] to hide every editing control — perfect for handing the file to readers. They keep themes, search, and export; the editor disappears.\n:::\n:::card ⏱ Version history\nSnapshots are taken automatically before every destructive action (delete, import, reset, remote update). Press [kbd:H] to browse and restore.\n:::\n:::card ⬇ Update & Sync\nPoint Lumen at a GitHub repo (Settings → Update & Sync) and pull updated documentation straight into the browser — with an optional token for private repos.\n:::\n:::card ⬡ Flowcharts\nFour shapes, four directions, auto-organized. See [Custom Extensions](page://custom-extensions).\n:::\n:::card 📷 Walkthroughs\nClickable screenshot tours — show an app in work using only images.\n:::\n:::card 🌐 Offline mode\nCDN libraries are cached on first visit; after that the file works with no network at all. The status bar shows Online/Offline.\n:::\n:::\n\nAlso new: **accent color + custom CSS** in Settings, an optional **AI assist** (bring your own OpenAI-compatible endpoint — improve, fix, summarize, translate to/from Persian), **Alt+←** to go back, and new pages land in your face after saving instead of hiding in the sidebar.\n\n## For developers\n\nThe single file is now *built* from `src/` parts — styles, body, engine, and content live in separate files and `./build.sh` glues them together. Fork-friendly, diff-friendly, still one file to ship.\n\n```bash\ngit clone https://github.com/mehmannavaz/LumenDocumentation\ncd LumenDocumentation\n./build.sh          # produces Lumen_documentation.html\n```\n\n:::tip\nEverything is still one HTML file. `build.sh` just makes editing it humane.\n:::\n"
+    "content": "# What's New\n\n## v1.3.1 — Times in text, encrypted HTML-only, emoji picker, tour typing, image paste\n\nFive refinements shipped from user feedback.\n\n- **Times are recognised too — and both dates and times now look like badges.** `13:00`, `01:00AM`, `9 a.m.`, `12 noon`, `14:30:05` and every date format render as framed chips — `Time(13:00)` with a clock icon, `Date(12/10/26)` with a calendar icon — so you can see at a glance what was recognised. Click one for details; a time chip shows 24-hour, 12-hour and minutes-since-midnight forms.\n- **Encryption is HTML-only.** The encrypted export is the same single HTML file, fully encrypted with AES-GCM + PBKDF2; the only unencrypted part is the small gate that asks for the password, decrypts the rest and renders it. There is no separate JSON format — one file, one password.\n- **Paste images straight into the editor.** Copy a screenshot anywhere and press Ctrl+V in the editor: it is stored, compressed if large, and inserted as markdown at the cursor.\n- **A built-in emoji picker** on every icon field (page editor, new document, settings). Click 🙂 and search by word — “lock”, “book”, “chart” — instead of hunting for an emoji elsewhere.\n- **Tour walkthroughs are typeable.** The step counter is now an input: type a step number and press Enter to jump there (arrows and dots still work); `:::tour` also accepts a JSON body with a steps array.\n\n## v1.3.0 — Smart dates, data tables, formula box, encryption\n\nFour big features and one bug fix.\n\n- **The E key now edits the current page.** It used to always open a blank new page — a bug. Press [kbd:E] to edit what you are reading, [kbd:N] to start a new page.\n- **Dates in text are live.** Write 12/10/2026, 2026-12-09, 10 Dec 2026 or December 25, 2026 and Lumen recognises them — click one for the full value in every format, with the relative distance (today, in 3 days) and, for ambiguous ones like 12/10/2026, a one-click flip between D/M/Y and M/D/Y readings. Pick your default in Settings → Date format.\n- **Data tables.** A ```datatable code block with CSV becomes an interactive table: click headers to sort, type to filter rows, show/hide columns, read per-column stats (sum, average, min–max), see data bars on numeric cells, copy or download the result as CSV. Cells support Excel-style formulas — =C2*25, =SUM(C), =AVG(D), MIN/MAX/COUNT/STDEV — computed in the browser.\n- **A math formula box.** Press [kbd:Ctrl+M] inside the editor for a dialog with a live KaTeX preview, a symbol palette (fractions, integrals, matrices) and Insert-into-page.\n- **Password-protected exports.** Export → Encrypted HTML produces a single file encrypted with AES-GCM + PBKDF2 (310,000 iterations) that opens with a password prompt in any browser, no tools. The JSON backup can be encrypted the same way and re-imported with the password.\n\n## v1.2.1 — Polish pass\n\nA round of fixes for the rough edges on every screen. There is nothing new to learn — things simply work the way they look like they should.\n\n- **Shortcuts cannot fire behind a dialog.** Single-key shortcuts are paused while a dialog, a menu or the editor is open, and while you type in any field. [kbd:Esc] now closes only the top layer (a menu first, then the dialog under it, then the editor) instead of wiping everything that is open.\n- **A real shortcut list on [kbd:?].** The `?` key opens a keyboard-shortcuts dialog; the command palette keeps [kbd:⌘K].\n- **Unsaved changes are never lost silently.** As soon as you edit a page the editor shows a dot and the words *Unsaved changes*. It asks before you close it, switch to another page or leave the file, and [kbd:Ctrl+S] saves as before.\n- **Delete, restore and reset ask inside the app.** The browser's own confirmation box is blocked in embedded previews and iframes, which used to make *Delete page* do nothing. Every confirmation is now an in-app dialog that starts on **Cancel**, so pressing Enter never confirms a destructive action by accident.\n- **A tidier top bar.** The buttons are grouped (save and edit, navigate, share), the duplicate `</>` export button is gone, and on narrower screens the actions that no longer fit move into a **⋯ More** menu.\n- **Phones.** The sidebar is a drawer with a dimmed backdrop, the top bar has a search button, the editor switches between **Write** and **Preview** instead of stacking two tiny panes, and the formatting toolbar can be hidden to give the text more room.\n- **Search and outline.** The search dropdown lines up under the field (and under the whole top bar on phones) with a header that shows the number of results and a close button. Outline cards, images, tour dots and export options all work from the keyboard.\n- **Reading progress on every page.** The status bar shows how far you are even on pages without headings, and *Last visited* refers to your previous visit instead of always saying *just now*.\n- **Readable colours.** Muted text, accent-coloured text, status colours and the smallest labels meet a 4.5:1 contrast ratio on all five themes, and a custom accent colour automatically gets a readable text variant.\n- **Links that behave like links.** Sidebar entries, the on-page outline, heading anchors and the previous / next buttons are real links with visible focus states; wide tables scroll inside their own box instead of stretching the page.\n\n## v1.2 — Live HTML embeds & real saving\n\n- **Drop an `.html` file → get a live page, not code.** Dropping or uploading an HTML file into the editor now embeds it as a *running, sandboxed page* — with **↗ Open** (new tab) and **⬇ Save** buttons right above it. The page source stays one short `:::embed file://…` block, and exports carry the file inside them, so the embed keeps working in shared copies.\n- **Ctrl+S now actually saves.** Outside the editor, [kbd:Ctrl+S] — or the new 💾 top-bar button — downloads a fresh standalone copy of the whole documentation: engine, pages, media, everything. This works even where the browser's own \"save page\" fails (blob previews, iframes, embedded web-views), and it works **inside exported files too**, so readers can save their own copy with one click.\n- **Moving documentation = moving one file.** Every export is a complete, self-contained Lumen file. Email it, put it on a USB stick, host it on any static server — double-click and it runs.\n\n:::tip\nThe 💾 button stays visible in viewer mode. Hand an exported file to your readers: they can save their own copy even if they never touch a keyboard shortcut.\n:::\n\n## v1.1 — \"Make it just work\"\n\nv1.1 is the \"make it just work\" release: every bug from the v1.0 notes is fixed, the biggest wishes are built, and the file is now assembled from clean source parts.\n\n## Fixed\n\n- **Uploads no longer blow up storage.** Media files now live in IndexedDB (hundreds of MB) instead of localStorage (~5MB), and big images are automatically downscaled on upload. Old documents migrate automatically.\n- **⌘K arrow keys keep the selection in sight.** The palette (and search) now scroll the highlighted item into view instead of letting it leave the screen.\n- **Overlays have visible close buttons.** The command palette, search dropdown, and image zoom all show a ✕ now — no more hunting for the shortcut.\n- **Mermaid diagrams follow your theme** (light themes get light diagrams).\n- A stack of small ones: duplicate heading anchors, TOC listener leak, density toggle not resetting, `\"` in titles breaking attributes, imports leaving you on a stale page, exports corrupted by literal `<\/script>` in content.\n\n## New\n\n:::card-grid\n:::card 🔒 Viewer mode\nPress [kbd:V] to hide every editing control — perfect for handing the file to readers. They keep themes, search, and export; the editor disappears.\n:::\n:::card ⏱ Version history\nSnapshots are taken automatically before every destructive action (delete, import, reset, remote update). Press [kbd:H] to browse and restore.\n:::\n:::card ⬇ Update & Sync\nPoint Lumen at a GitHub repo (Settings → Update & Sync) and pull updated documentation straight into the browser — with an optional token for private repos.\n:::\n:::card ⬡ Flowcharts\nFour shapes, four directions, auto-organized. See [Custom Extensions](page://custom-extensions).\n:::\n:::card 📷 Walkthroughs\nClickable screenshot tours — show an app in work using only images.\n:::\n:::card 🌐 Offline mode\nCDN libraries are cached on first visit; after that the file works with no network at all. The status bar shows Online/Offline.\n:::\n:::\n\nAlso new: **accent color + custom CSS** in Settings, an optional **AI assist** (bring your own OpenAI-compatible endpoint — improve, fix, summarize, translate to/from Persian), **Alt+←** to go back, and new pages land in your face after saving instead of hiding in the sidebar.\n\n## For developers\n\nThe single file is now *built* from `src/` parts — styles, body, engine, and content live in separate files and `./build.sh` glues them together. Fork-friendly, diff-friendly, still one file to ship.\n\n```bash\ngit clone https://github.com/mehmannavaz/LumenDocumentation\ncd LumenDocumentation\n./build.sh          # produces Lumen_documentation.html\n```\n\n:::tip\nEverything is still one HTML file. `build.sh` just makes editing it humane.\n:::\n"
   },
   {
     "id": "theory-single-file",

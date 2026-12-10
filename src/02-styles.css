@@ -2095,18 +2095,35 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
    v1.3 — SMART DATES, DATA TABLES, MATH BOX, PASSWORD MODAL
    ============================================================ */
 
-/* --- smart dates --- */
+/* --- smart dates & times: visible framed badges --- */
 .smart-date {
-  border-bottom: 1px dashed color-mix(in srgb, var(--accent-text, var(--accent)) 65%, transparent);
+  display: inline-block;
   cursor: help;
-  padding: 0 1px;
-  border-radius: 2px;
+  padding: 0.1em 0.45em;
+  margin: 0 0.12em;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent-text, var(--accent)) 55%, transparent);
+  background: color-mix(in srgb, var(--accent-text, var(--accent)) 9%, transparent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .smart-date:hover, .smart-date:focus-visible {
   background: var(--accent-dim);
-  border-bottom-style: solid;
+  border-color: var(--accent-text, var(--accent));
   outline: none;
 }
+.smart-date::before {
+  content: '';
+  margin-inline-end: 0.3em;
+  font-size: 0.9em;
+  opacity: .9;
+}
+.smart-time {
+  border-color: color-mix(in srgb, var(--c-info) 55%, transparent);
+  background: color-mix(in srgb, var(--c-info) 10%, transparent);
+}
+.smart-time::before { content: '🕐'; font-size: 0.85em; }
+.smart-date:not(.smart-time)::before { content: '📅'; font-size: 0.85em; }
 .date-popover {
   position: absolute;
   z-index: 620;
@@ -2225,3 +2242,47 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
   .smart-date { border-bottom: none; }
   .dt-table td[data-bar]::after { display: none; }
 }
+
+/* ============================================================
+   v1.3.1 — EMOJI PICKER, TOUR STEP INPUT
+   ============================================================ */
+.emoji-wrap { display: inline-flex; align-items: center; gap: 4px; position: relative; }
+.emoji-btn {
+  width: 30px; height: 30px; border-radius: 6px; cursor: pointer; font-size: 15px;
+  border: 1px solid var(--border, #262b36); background: transparent; color: inherit;
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+}
+.emoji-btn:hover { border-color: var(--accent); background: var(--accent-dim); }
+.emoji-picker {
+  position: absolute; z-index: 650; width: 272px; padding: 10px;
+  background: var(--bg-2, #14171f); color: var(--fg, #c7ccd6);
+  border: 1px solid var(--border, #262b36); border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+}
+.emoji-search {
+  width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12.5px; margin-bottom: 8px;
+  border-radius: 6px; border: 1px solid var(--border, #262b36);
+  background: var(--bg, #0b0d12); color: inherit; outline: none;
+}
+.emoji-search:focus { border-color: var(--accent); }
+.emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; max-height: 208px; overflow-y: auto; }
+.emoji-opt {
+  aspect-ratio: 1; font-size: 17px; border: 0; background: transparent; color: inherit;
+  border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.emoji-opt:hover { background: var(--accent-dim); }
+.emoji-empty { grid-column: 1 / -1; font-size: 12px; opacity: .65; padding: 8px 2px; }
+
+/* tour: step jump input */
+.tour-jump-bad { border-color: var(--c-danger) !important; color: var(--c-danger); }
+.tour-controls { display: flex; align-items: center; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.tour-jump {
+.tour-jump {
+  width: 64px; padding: 4px 8px; font-size: 12.5px; text-align: center;
+  border-radius: 6px; border: 1px solid var(--border, #262b36);
+  background: var(--bg, #0b0d12); color: inherit; outline: none;
+}
+.tour-jump:focus { border-color: var(--accent); }
+.tour-controls { gap: 8px; }
+
+@media print { .emoji-btn, .emoji-picker { display: none !important; } }

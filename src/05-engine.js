@@ -36,7 +36,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.0',
+      version: '1.3.1',
       author: '',
       icon: '✦',
     },
@@ -504,6 +504,18 @@ const Lumen = (() => {
     // Each line: ![alt](url) followed by optional hotspots:  x%,y% -> stepNumber
     // Clicking a hotspot jumps to that step. Shows an app "in work" using only images.
     md = md.replace(/^:::tour[ \t]*\n([\s\S]*?)^:::[ \t]*$/gm, (m, body) => {
+      // JSON body form: { "steps": [ { "url": ..., "alt": ..., "hotspots": [...] } ] }
+      const trimmedBody = (body || '').trim();
+      if (trimmedBody.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(trimmedBody);
+          const js = (parsed && parsed.steps && parsed.steps.length) ? parsed.steps : [];
+          if (js.length) {
+            const steps = js.map(s => ({ alt: s.alt || '', url: s.url || '', hotspots: Array.isArray(s.hotspots) ? s.hotspots : [] }));
+            return `<div class="tour" data-tour="${encodeURIComponent(JSON.stringify(steps))}"><div class="tour-loading">Loading walkthrough…</div></div>`;
+          }
+        } catch (e) { /* fall through to the line syntax */ }
+      }
       const lines = (body || '').trim().split('\n').filter(l => l.trim());
       const steps = [];
       lines.forEach(line => {
@@ -1387,10 +1399,13 @@ const Lumen = (() => {
 
       const controls = document.createElement('div');
       controls.className = 'tour-controls';
+      // v1.3.1 — the counter is now an editable input: type a step number
+      // and press Enter to jump. Clicking arrows/dots still works too.
       controls.innerHTML =
         '<button class="tour-btn prev" type="button" title="Previous step" aria-label="Previous step">‹</button>' +
         '<div class="tour-dots">' + steps.map((_, i) => `<button type="button" class="tour-dot${i === 0 ? ' active' : ''}" data-i="${i}" aria-label="Go to step ${i + 1}"></button>`).join('') + '</div>' +
-        '<span class="tour-counter" aria-live="polite">1 / ' + steps.length + '</span>' +
+        '<input class="tour-jump" type="text" inputmode="numeric" pattern="[0-9]*" value="1" aria-label="Step number — type and press Enter" title="Type a step number and press Enter">' +
+        '<span class="tour-counter" aria-live="polite">/ ' + steps.length + '</span>' +
         '<button class="tour-btn next" type="button" title="Next step" aria-label="Next step">›</button>';
       tour.innerHTML = '';
       tour.appendChild(stage);
@@ -1421,7 +1436,9 @@ const Lumen = (() => {
         img.alt = s.alt || '';
         caption.textContent = (current + 1) + '. ' + (s.alt || '');
         caption.style.display = s.alt ? '' : 'none';
-        controls.querySelector('.tour-counter').textContent = (current + 1) + ' / ' + steps.length;
+        controls.querySelector('.tour-counter').textContent = '/ ' + steps.length;
+        const jump = controls.querySelector('.tour-jump');
+        if (jump && document.activeElement !== jump) jump.value = String(current + 1);
         // The arrows fade out at the first / last step
         controls.querySelector('.prev').disabled = current === 0;
         controls.querySelector('.next').disabled = current === steps.length - 1;
@@ -1436,6 +1453,25 @@ const Lumen = (() => {
       controls.querySelector('.prev').addEventListener('click', () => show(current - 1));
       controls.querySelector('.next').addEventListener('click', () => show(current + 1));
       controls.querySelectorAll('.tour-dot').forEach(d => d.addEventListener('click', () => show(parseInt(d.dataset.i))));
+      // v1.3.1 — keyboard jump: number + Enter (also accepts arrows while focused)
+      const jump = controls.querySelector('.tour-jump');
+      jump.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const n = parseInt(jump.value, 10);
+          if (!isNaN(n) && n >= 1 && n <= steps.length) {
+            show(n - 1);
+            jump.blur();
+          } else {
+            // out of range: flash the input and restore the current step
+            jump.classList.add('tour-jump-bad');
+            setTimeout(() => jump.classList.remove('tour-jump-bad'), 500);
+            jump.value = String(current + 1);
+          }
+        } else if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); show(current + 1); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); show(current - 1); }
+      });
+      jump.addEventListener('focus', () => jump.select());
       show(0);
     });
   }
@@ -2336,7 +2372,8 @@ const Lumen = (() => {
   function parseSmartDate(s) {
     // Returns { date: Date, matched: string, ambiguous?: 'dm'|'md', iso?: bool } or null
     const str = String(s || '').trim();
-    if (!str || str.length < 6 || str.length > 44) return null;
+    // times can be as short as 4 chars ("9:15"); dates need >= 6
+    if (!str || str.length < 4 || str.length > 44) return null;
     const now = new Date();
     let m;
     // ISO first — unambiguous: 2026-12-09, 2026-12-09T14:30, 2026-12-09 14:30
@@ -2378,11 +2415,27 @@ const Lumen = (() => {
     if (m) { const mo = MONTHS[m[2].slice(0, 3).toLowerCase()]; if (mo !== undefined) return mk(+m[1], mo + 1, +m[3]); }
     m = str.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4}),?$/);
     if (m) { const mo = MONTHS[m[1].slice(0, 3).toLowerCase()]; if (mo !== undefined) return mk(+m[2], mo + 1, +m[3]); }
-    // Time only: 14:30, 14:30:05, 2:30pm, 9 am
-    m = str.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?$/i);
-    if (m && !m[4]) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), +m[1] % 24, +m[2], +(m[3] || 0)); return { date: d, matched: str, timeOnly: true }; }
-    m = str.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
-    if (m) { let h = +m[1] % 12; if (m[3].toLowerCase() === 'pm') h += 12; const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, +(m[2] || 0)); return { date: d, matched: str, timeOnly: true }; }
+    // Time only — broad match: 13:00, 14:30:05, 2:30pm, 9 am, 01:00AM,
+    // 1 A.M., 12 noon, 12 midnight (dots, spaces or none before the meridiem).
+    m = str.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(a|p)\.?m\.?|\s*noon|\s*midnight)?$/i);
+    if (m) {
+      let h = +m[1];
+      const mer = (m[4] || '').toLowerCase();
+      const special = (m[3] === undefined && !m[4]) ? null : null;
+      const word = (str.match(/noon|midnight/i) || [])[0];
+      const isNoon = word === 'noon', isMid = word === 'midnight';
+      if (isNoon) h = 12;
+      else if (isMid) h = 0;
+      else if (mer) { h = h % 12; if (mer === 'p') h += 12; }
+      else h = h % 24;
+      if (h > 23 || +m[2] > 59 || (m[3] !== undefined && +m[3] > 59)) return null;
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, +m[2], +(m[3] || 0));
+      return { date: d, matched: str, timeOnly: true };
+    }
+    m = str.match(/^(\d{1,2})\s*(a|p)\.?m\.?$/i);
+    if (m) { let h = +m[1] % 12; if (m[2].toLowerCase() === 'p') h += 12; const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 0); return { date: d, matched: str, timeOnly: true }; }
+    m = str.match(/^\d{1,2}\s*(noon|midnight)$/i);
+    if (m) { const h = m[1].toLowerCase() === 'noon' ? 12 : 0; const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 0); return { date: d, matched: str, timeOnly: true }; }
     return null;
 
     function mk(a, b, yy, kind, otherKind) {
@@ -2443,16 +2496,28 @@ const Lumen = (() => {
           const phrase = words.join(' ');
           const clean = phrase.replace(/^[({["“'‘]+|[\s.,;:!?)"”'’]+$/g, '');
           const hit = parseSmartDate(clean);
-          if (hit && !hit.timeOnly && hit.date.getFullYear() > 1999 && hit.date.getFullYear() < 2100) {
-            const iso = hit.date.getFullYear() + '-' + String(hit.date.getMonth() + 1).padStart(2, '0') + '-' + String(hit.date.getDate()).padStart(2, '0');
+          if (hit && ((hit.timeOnly) || (hit.date.getFullYear() > 1999 && hit.date.getFullYear() < 2100))) {
             const span = document.createElement('time');
-            span.className = 'smart-date';
-            span.dateTime = iso;
-            span.textContent = phrase;
-            span.title = 'Date — click for details';
+            if (hit.timeOnly) {
+              // Time badge: Time(13:00) — a visible chip with a clock label
+              const hh = String(hit.date.getHours()).padStart(2, '0');
+              const mm = String(hit.date.getMinutes()).padStart(2, '0');
+              const ss = hit.date.getSeconds() ? ':' + String(hit.date.getSeconds()).padStart(2, '0') : '';
+              span.className = 'smart-date smart-time';
+              span.dateTime = hh + ':' + mm + ss;
+              span.textContent = 'Time(' + phrase + ')';
+              span.title = 'Time — click for details';
+              span.dataset.time = hh + ':' + mm + ss;
+            } else {
+              const iso = hit.date.getFullYear() + '-' + String(hit.date.getMonth() + 1).padStart(2, '0') + '-' + String(hit.date.getDate()).padStart(2, '0');
+              span.className = 'smart-date';
+              span.dateTime = iso;
+              span.textContent = 'Date(' + phrase + ')';
+              span.title = 'Date — click for details';
+              span.dataset.iso = iso;
+              if (hit.ambiguous) span.dataset.ambiguous = '1';
+            }
             span.tabIndex = 0;
-            span.dataset.iso = iso;
-            if (hit.ambiguous) span.dataset.ambiguous = '1';
             frag.appendChild(span);
             i = need + 1; // move past the last word (its separator is the next index)
             matched = true;
@@ -2500,8 +2565,56 @@ const Lumen = (() => {
   function dateOutsideClick(e) { if (datePopoverEl && !e.target.closest('.date-popover')) closeDatePopover(); }
   function dateEsc(e) { if (e.key === 'Escape') closeDatePopover(); }
 
+  function formatTimePopover(hhmmss) {
+    const parts = hhmmss.split(':');
+    const h = +parts[0], m = +parts[1], s = +(parts[2] || 0);
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    const mer = h < 12 ? 'AM' : 'PM';
+    const two = (n) => String(n).padStart(2, '0');
+    return {
+      h24: two(h) + ':' + two(m) + (s ? ':' + two(s) : ''),
+      h12: h12 + ':' + two(m) + (s ? ':' + two(s) : '') + ' ' + mer,
+      minutes: h * 60 + m,
+      seconds: h * 3600 + m * 60 + s,
+    };
+  }
+
+  function openTimePopover(el) {
+    closeDatePopover();
+    const t = formatTimePopover(el.dataset.time);
+    datePopoverEl = document.createElement('div');
+    datePopoverEl.className = 'date-popover';
+    datePopoverEl.setAttribute('role', 'dialog');
+    datePopoverEl.innerHTML =
+      '<div class="dp-head">Time</div>' +
+      '<div class="dp-long">' + escapeHtml(t.h24) + '</div>' +
+      '<table class="dp-table"><tbody>' +
+      '<tr><th>24h</th><td>' + escapeHtml(t.h24) + '</td></tr>' +
+      '<tr><th>12h</th><td>' + escapeHtml(t.h12) + '</td></tr>' +
+      '<tr><th>Min</th><td>' + t.minutes + ' since midnight</td></tr>' +
+      '</tbody></table>' +
+      '<div class="dp-actions"><button type="button" class="dp-btn" data-act="copytime">Copy ' + escapeHtml(t.h24) + '</button></div>';
+    document.body.appendChild(datePopoverEl);
+    const r = el.getBoundingClientRect();
+    const pw = 300;
+    let left = Math.min(Math.max(8, r.left + window.scrollX), document.documentElement.scrollWidth - pw - 8);
+    let top = r.bottom + window.scrollY + 6;
+    if (top + 240 > window.scrollY + window.innerHeight) top = r.top + window.scrollY - 246;
+    datePopoverEl.style.left = left + 'px';
+    datePopoverEl.style.top = top + 'px';
+    datePopoverEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dp-btn');
+      if (!btn) return;
+      e.stopPropagation();
+      if (btn.dataset.act === 'copytime') { navigator.clipboard && navigator.clipboard.writeText(t.h24); toast('Copied ' + t.h24, '🕐'); }
+    });
+    setTimeout(() => document.addEventListener('click', dateOutsideClick), 0);
+    document.addEventListener('keydown', dateEsc);
+  }
+
   function openDatePopover(el) {
     closeDatePopover();
+    if (el.dataset.time) { openTimePopover(el); return; }
     const info = formatDatePopover(el.dataset.iso);
     const amb = el.dataset.ambiguous;
 
@@ -2975,28 +3088,6 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
 </scr`+`ipt></body></html>`;
   }
 
-  // ---- Encrypted JSON backup ----
-  async function exportJSONEncrypted() {
-    const ok = await uiConfirm({
-      title: 'Export an encrypted backup?',
-      message: 'The JSON backup will be encrypted with a password (AES-GCM, PBKDF2, 310k iterations). If you lose the password the file cannot be recovered.',
-      okLabel: 'Continue',
-    });
-    if (!ok) return;
-    const pw = await promptPassword('Choose a password for the backup');
-    if (pw === null) return;
-    if (pw.length < 4) { toast('Password too short (4+ characters)', '⚠'); return; }
-    const data = { pages: state.pages, bookmarks: state.bookmarks, annotations: state.annotations, doc: state.doc, fileStore: fileStore, version: 1, exportedAt: new Date().toISOString() };
-    const json = JSON.stringify(data, null, 2);
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const key = await deriveKey(pw, salt, 310000);
-    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(json));
-    const payload = { lumen: 1, alg: 'AES-GCM', kdf: 'PBKDF2-SHA256', iter: 310000, salt: b64(salt), iv: b64(iv), data: b64(ct) };
-    downloadText(JSON.stringify(payload, null, 2), 'lumen-backup-encrypted.json', 'application/json');
-    toast('Exported encrypted backup');
-  }
-
   // ---- password prompt via a small dialog (never window.prompt) ----
   let pwResolve = null;
   let confirmRequiredForPw = false;
@@ -3029,32 +3120,6 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     closeModal('pwModal');
     if (pwResolve) { pwResolve(v); pwResolve = null; }
   }
-  async function importEncryptedJSON(file) {
-    try {
-      const payload = JSON.parse(await file.text());
-      if (!payload || payload.lumen !== 1 || !payload.data) { toast('Not an encrypted Lumen backup', '⚠'); return; }
-      const pw = await promptPassword('Password for this backup');
-      if (pw === null || pw === '') { toast('Cancelled'); return; }
-      const key = await deriveKey(pw, unb64(payload.salt), payload.iter || 310000);
-      let pt;
-      try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(payload.iv) }, key, unb64(payload.data)); }
-      catch (e) { toast('Wrong password', '⚠'); return; }
-      const data = JSON.parse(dec.decode(pt));
-      if (!data.pages) { toast('Decrypted, but no pages found', '⚠'); return; }
-      snapshot('Before encrypted import');
-      state.pages = data.pages;
-      state.bookmarks = data.bookmarks || [];
-      state.annotations = data.annotations || {};
-      if (data.doc) Object.assign(state.doc, data.doc);
-      applyDocSettings();
-      buildSearchIndex();
-      save();
-      renderSidebar();
-      go(state.pages[0] ? state.pages[0].id : null);
-      toast('Imported encrypted backup (' + state.pages.length + ' pages)');
-    } catch (err) { toast('Invalid encrypted file', '⚠'); }
-  }
-
   // ---- Encrypt the exported standalone HTML ----
   async function exportSingleHTMLSecure() {
     const pw = await promptPassword('Password for the exported HTML file', true);
@@ -3352,6 +3417,136 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   // Dropped files are stored in fileStore (in memory + IndexedDB).
   // The editor source gets a SHORT reference like ![name](file://abc123) — no base64 clutter.
   // At render time, resolveFileRefs() swaps file:// back to the data URL.
+  // ================================================================
+  // v1.3.1 — EMOJI PICKER for the three icon fields
+  // ================================================================
+  const EMOJI_PALETTE = [
+    // documents & knowledge
+    '📄', '📚', '📖', '📝', '🗒', '🗂', '📁', '档案', '🔖', '📎', '🖇', '📐', '📏', '✂', '🖋', '✒', '📌', '🏷',
+    // tech
+    '⚙', '🛠', '🔧', '🔨', '💻', '🖥', '⌨', '🖱', '💾', '💿', '🔌', '🔋', '🤖', '🧠', '⚡', '🔌', '📡', '🛰',
+    // science
+    '🔬', '🔭', '🧪', '🧬', '⚛', '🌍', '🌎', '🌌', '🚀', '✈', '🛳', '🚗', '🚲', '🛴', '⚡', '🔥', '💧', '🧊',
+    // symbols
+    '✦', '✧', '★', '☆', '✨', '💡', '🔑', '🗝', '🔒', '🔓', '🛡', '⚔', '🎯', '🧭', '🗺', '📍', '📈', '📉', '📊',
+    // nature
+    '🌱', '🌿', '🍀', '🌸', '🌻', '🌴', '🌵', '🌊', '❄', '☀', '🌙', '⭐', '🌈', '🍃', '🍂', '🪐',
+    // life & people
+    '👋', '👍', '👏', '🙏', '💪', '🧑', '👩', '🧓', '👶', '🎉', '🎁', '🏆', '🥇', '☕', '🍵', '🍕', '🍜', '🎂',
+    // clock & arrows
+    '⏰', '⏳', '🕰', '🕐', '📅', '📆', '🗓', '⌛', '➡', '⬅', '⬆', '⬇', '↔', '↕', '🔁', '🔄',
+    // status
+    '✅', '❌', '⚠', '🚫', '♻', '💯', '🎪', '🎭', '🎨', '🎬', '🎵', '🎶', '🔔', '🔕',
+  ];
+  const EMOJI_KEYWORDS = {
+    '📄': 'page doc file paper', '📚': 'books library docs', '📖': 'book read open',
+    '📝': 'note write memo edit', '🗒': 'notepad notes list', '🗂': 'folder files organize',
+    '📁': 'folder file directory', '🔖': 'bookmark', '📎': 'clip attach paperclip',
+    '⚙': 'settings gear config', '🛠': 'tools build fix', '🔧': 'tool wrench fix',
+    '💻': 'computer laptop code dev', '🖥': 'desktop monitor screen', '⌨': 'keyboard',
+    '💾': 'save disk floppy', '🤖': 'robot ai bot', '🧠': 'brain ai mind',
+    '⚡': 'power fast energy bolt', '🔒': 'lock secure password private',
+    '🔑': 'key password access', '🔓': 'unlock open', '🛡': 'shield security',
+    '🚀': 'rocket launch ship fast', '🔬': 'science microscope lab',
+    '🧪': 'test lab experiment', '🧬': 'dna biology', '🌍': 'world globe earth',
+    '🌌': 'galaxy space universe', '✨': 'sparkle magic new', '💡': 'idea bulb tip',
+    '📈': 'chart growth up analytics', '📉': 'chart down decline', '📊': 'data chart bars analytics',
+    '🌱': 'plant grow start seed', '🎉': 'party celebrate launch release',
+    '✅': 'check done complete ok', '❌': 'cross no error fail', '⚠': 'warning caution alert',
+    '🚫': 'forbidden blocked no', '⏰': 'clock time alarm', '📅': 'calendar date event',
+    '🎯': 'target goal aim', '🧭': 'compass navigation direction', '🗺': 'map guide',
+    '📍': 'pin location place', '⭐': 'star favorite', '🌈': 'rainbow colors',
+    '🔥': 'fire hot trending', '❄': 'snow cold winter', '☀': 'sun day',
+    '🌙': 'moon night dark', '☕': 'coffee break', '🏆': 'trophy win award',
+    '🔔': 'bell notification alert', '♻': 'recycle eco green', '💯': 'hundred perfect',
+  };
+
+  let emojiPickerEl = null;
+  function closeEmojiPicker() {
+    if (emojiPickerEl) { emojiPickerEl.remove(); emojiPickerEl = null; }
+    document.removeEventListener('mousedown', emojiOutside, true);
+  }
+  function emojiOutside(e) {
+    if (emojiPickerEl && !e.target.closest('.emoji-picker') && !e.target.closest('.emoji-anchor')) closeEmojiPicker();
+  }
+  function openEmojiPicker(input) {
+    closeEmojiPicker();
+    emojiPickerEl = document.createElement('div');
+    emojiPickerEl.className = 'emoji-picker';
+    emojiPickerEl.innerHTML =
+      '<input type="search" class="emoji-search" placeholder="Search emoji — try book, lock, chart…" aria-label="Search emoji">' +
+      '<div class="emoji-grid" role="listbox" aria-label="Emoji"></div>';
+    document.body.appendChild(emojiPickerEl);
+    const r = input.getBoundingClientRect();
+    emojiPickerEl.style.left = Math.max(8, Math.min(r.left, window.scrollX + window.innerWidth - 280)) + 'px';
+    emojiPickerEl.style.top = (r.bottom + window.scrollY + 4) + 'px';
+
+    const grid = emojiPickerEl.querySelector('.emoji-grid');
+    const search = emojiPickerEl.querySelector('.emoji-search');
+    const filter = EMOJI_PALETTE.slice(); // mutable copy
+    function renderGrid() {
+      const q = search.value.trim().toLowerCase();
+      const list = q
+        ? EMOJI_PALETTE.filter(em => {
+            const kw = EMOJI_KEYWORDS[em] || '';
+            return em.includes(q) || kw.includes(q) || (em.codePointAt(0) && [...em].map(c => c.codePointAt(0).toString(16)).join(' ').includes(q));
+          })
+        : filter;
+      grid.innerHTML = list.map(em => '<button type="button" class="emoji-opt" data-emoji="' + em + '" role="option" aria-label="' + em + '">' + em + '</button>').join('') || '<div class="emoji-empty">No match — type a word like “book” or clear the search.</div>';
+      grid.querySelectorAll('.emoji-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          input.value = btn.dataset.emoji;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.focus();
+          closeEmojiPicker();
+        });
+      });
+    }
+    search.addEventListener('input', renderGrid);
+    search.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); closeEmojiPicker(); input.focus(); }
+      if (e.key === 'Enter') { e.preventDefault(); const first = grid.querySelector('.emoji-opt'); if (first) first.click(); }
+    });
+    renderGrid();
+    setTimeout(() => { search.focus(); document.addEventListener('mousedown', emojiOutside, true); }, 0);
+  }
+
+  function attachEmojiPicker(input) {
+    if (!input) return;
+    input.classList.add('emoji-anchor');
+    input.autocomplete = 'off';
+    // a small button to the right of the field
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'emoji-btn';
+    btn.title = 'Pick an emoji';
+    btn.setAttribute('aria-label', 'Pick an emoji');
+    btn.textContent = '🙂';
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (emojiPickerEl) closeEmojiPicker(); else openEmojiPicker(input);
+    });
+    // wrap field + button in a flex row without breaking existing layout
+    if (input.parentNode && getComputedStyle(input.parentNode).display !== 'flex') {
+      const wrap = document.createElement('span');
+      wrap.className = 'emoji-wrap';
+      input.parentNode.insertBefore(wrap, input);
+      wrap.appendChild(input);
+      wrap.appendChild(btn);
+    } else {
+      input.insertAdjacentElement('afterend', btn);
+    }
+  }
+
+  function insertAtCursor(ta, text) {
+    const start = ta.selectionStart, end = ta.selectionEnd;
+    ta.value = ta.value.slice(0, start) + text + ta.value.slice(end);
+    const caret = start + text.length;
+    ta.selectionStart = ta.selectionEnd = caret;
+    ta.focus();
+  }
+
   async function handleFileDrop(files) {
     const ta = $('#editorText');
     const fileArr = Array.from(files);
@@ -4484,6 +4679,34 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       }
     });
     // Keyboard shortcuts in editor: Ctrl+B bold, Ctrl+I italic, Ctrl+K page link
+    // v1.3.1 — paste images (and files) straight into the editor.
+    // A copied screenshot arrives as an image/* clipboard item with no
+    // filename, so we synthesise one (pasted-1.png) and run the same
+    // upload pipeline as a dropped file. Text paste is untouched.
+    editorText.addEventListener('paste', async (e) => {
+      const items = [...(e.clipboardData ? e.clipboardData.items : [])];
+      const fileItems = items.filter(it => it.kind === 'file' && /^image\//.test(it.type));
+      if (!fileItems.length) return; // plain text paste — default behaviour
+      e.preventDefault();
+      let pasted = 0;
+      for (const it of fileItems) {
+        const file = it.getAsFile();
+        if (!file) continue;
+        pasted++;
+        const ext = (it.type.split('/')[1] || 'png').replace(/[^a-z0-9]/gi, '') || 'png';
+        const named = new File([file], 'pasted-' + Date.now() + '-' + pasted + '.' + ext, { type: file.type || 'image/' + ext });
+        try {
+          const snippet = await fileToMarkdownSnippet(named);
+          if (snippet) insertAtCursor(editorText, '\n' + snippet + '\n');
+        } catch (err) { toast('Paste failed: ' + err.message, '⚠'); }
+      }
+      if (pasted) {
+        toast('Pasted ' + pasted + ' image' + (pasted > 1 ? 's' : '') + ' — saved into the file store', '📋');
+        updateEditorPreview();
+        save();
+        updateStorageStats();
+      }
+    });
     editorText.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey) {
         const key = e.key.toLowerCase();
@@ -4535,6 +4758,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     const tbMathBox = $('#tbMathBox');
     if (tbMathBox) tbMathBox.addEventListener('click', () => openMathBox());
 
+    // v1.3.1 — emoji pickers on the three icon fields
+    ['#editorIcon', '#newDocIcon', '#docIcon'].forEach(sel => {
+      const input = $(sel);
+      if (input) attachEmojiPicker(input);
+    });
+
     // v1.3 — password modal
     const pwClose = $('#closePw');
     if (pwClose) pwClose.addEventListener('click', () => settlePassword(false));
@@ -4547,8 +4776,6 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       pwOverlay.addEventListener('click', (e) => { if (e.target.id === 'pwModal') settlePassword(false); });
       $('#pwInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); settlePassword(true); } });
     }
-    const jsonEncBtn = $('#exportJsonEncryptedBtn');
-    if (jsonEncBtn) jsonEncBtn.addEventListener('click', exportJSONEncrypted);
     const encOpt = $('#exportOptionEncrypted');
     if (encOpt) {
       encOpt.addEventListener('click', () => { closeModal('exportModal'); exportSingleHTMLSecure(); });
@@ -4597,7 +4824,6 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       const text = await file.text();
       try {
         const data = JSON.parse(text);
-        if (data.lumen === 1 && data.data) { importEncryptedJSON(file); return; }
         if (data.pages) {
           snapshot('Before JSON import');
           state.pages = data.pages;
@@ -4633,7 +4859,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.0', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.1', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -4893,7 +5119,6 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     setDateOrder,
     uiConfirm,
     exportSingleHTMLSecure,
-    exportJSONEncrypted,
     exportMarkdown,
     exportSingleHTML,
     exportJSON,

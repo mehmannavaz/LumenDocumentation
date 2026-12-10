@@ -99,6 +99,14 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
 
+## v1.3.1 — Time badges, HTML-only encryption, image paste, emoji picker, tour typing
+
+- **Dates and times render as badges** — `Date(12/10/26)` and `Time(13:00)` chips with icons and distinct colours; times support `13:00`, `01:00AM`, `9 a.m.`, `12 noon`, `14:30:05`. Click a time chip for 24h/12h/minutes forms; click a date for ISO, relative time and the D/M ↔ M/D flip.
+- **Encrypted export is HTML-only**: one file, encrypted with AES-GCM + PBKDF2; only the small password gate stays readable, and it decrypts and renders the rest. No separate encrypted JSON backup.
+- **Ctrl+V pastes images** in the editor: copied screenshots are compressed, stored, and inserted as markdown at the cursor.
+- **Built-in emoji picker** on the page/document icon fields, searchable by keyword (“lock”, “book”, “chart”).
+- **Tours are typeable**: the step counter is an input — type a number and press Enter to jump; `:::tour` also accepts a JSON `steps` body.
+
 ## v1.3.0 — Smart dates, data tables, formula box, encryption
 
 - **E now edits the current page; N creates a new one** (E used to always open a blank page — fixed).
