@@ -36,7 +36,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.1',
+      version: '1.3.2',
       author: '',
       icon: '✦',
     },
@@ -392,6 +392,10 @@ const Lumen = (() => {
       if (lang === 'datatable') {
         return `<div class="datatable" data-csv="${encodeURIComponent(code)}"></div>`;
       }
+      // v1.3.2 — executable curl: ```curl blocks become fetch runners
+      if (lang === 'curl') {
+        return curlRunnerHtml(code);
+      }
       const language = lang && window.hljs && hljs.getLanguage(lang) ? lang : 'plaintext';
       try {
         const highlighted = window.hljs ? hljs.highlight(code, { language, ignoreIllegals: true }).value : escapeHtml(code);
@@ -403,6 +407,12 @@ const Lumen = (() => {
     };
     const originalParagraph = renderer.paragraph.bind(renderer);
     renderer.paragraph = (text) => {
+      // v1.3.2 — explicit date/time wrappers become chips.
+      // The source text itself holds Date(12/1/01) / Time(13:00) — written
+      // there by the auto-pattern editor pass, or by hand. Removing the
+      // wrapper in the source removes the special rendering.
+      text = text.replace(/\bDate\(([^()\n]{2,32})\)/g, (m, inner) => smartDateChip(inner));
+      text = text.replace(/\bTime\(([^()\n]{2,32})\)/g, (m, inner) => smartTimeChip(inner));
       // Convert inline badges: [badge:success:Label]
       text = text.replace(/\[badge:(success|info|warning|danger|neutral):([^\]]+)\]/g, (m, type, label) => `<span class="badge badge-${type}">${label}</span>`);
       // Convert inline kbd: [kbd:Ctrl+K]
@@ -639,6 +649,131 @@ const Lumen = (() => {
     });
   }
 
+  // ---- v1.3.2: smart chips from explicit wrappers ----
+  // Date(12/1/01) / Time(13:00) in the SOURCE become chips here.
+  // Unknown content falls back to plain escaped text (no chip).
+  function smartDateChip(inner) {
+    const hit = parseSmartDate(inner.trim());
+    if (!hit || hit.timeOnly || hit.date.getFullYear() <= 1999 || hit.date.getFullYear() >= 2100) return escapeHtml('Date(' + inner + ')');
+    const iso = hit.date.getFullYear() + '-' + String(hit.date.getMonth() + 1).padStart(2, '0') + '-' + String(hit.date.getDate()).padStart(2, '0');
+    const amb = hit.ambiguous ? ' data-ambiguous="1"' : '';
+    return `<time class="smart-date" datetime="${iso}" data-iso="${iso}"${amb} tabindex="0" title="Date — click for details">Date(${escapeHtml(inner)})</time>`;
+  }
+  function smartTimeChip(inner) {
+    const hit = parseSmartDate(inner.trim());
+    if (!hit || !hit.timeOnly) return escapeHtml('Time(' + inner + ')');
+    const hh = String(hit.date.getHours()).padStart(2, '0');
+    const mm = String(hit.date.getMinutes()).padStart(2, '0');
+    const ss = hit.date.getSeconds() ? ':' + String(hit.date.getSeconds()).padStart(2, '0') : '';
+    return `<time class="smart-date smart-time" datetime="${hh}:${mm}${ss}" data-time="${hh}:${mm}${ss}" tabindex="0" title="Time — click for details">Time(${escapeHtml(inner)})</time>`;
+  }
+
+  // ---- v1.3.2: curl → fetch converter + executable runner ----
+  // Parses the common curl flags into a fetch call. Flags we can't map
+  // are kept as comments so nothing is silently dropped.
+  function curlToFetch(cmd) {
+    const lines = cmd.replace(/\\\n/g, ' ').replace(/^\s*\$\s*/gm, '').split('\n').join(' ');
+    const toks = [];
+    const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+    let m;
+    while ((m = re.exec(lines)) !== null) toks.push(m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3]);
+    let i = toks.indexOf('curl');
+    if (i === -1) i = toks.findIndex(t => /^curl/.test(t));
+    if (i === -1) return null;
+    let url = null, method = null;
+    const headers = [], ignores = [];
+    let body = null, bodyType = 'raw';
+    for (let k = i + 1; k < toks.length; k++) {
+      const t = toks[k];
+      if (t === 'curl' || t.startsWith('curl ')) continue;
+      if (t === '-X' || t === '--request') { method = toks[++k]; continue; }
+      if (t === '-H' || t === '--header') { headers.push(toks[++k]); continue; }
+      if (t === '-d' || t === '--data' || t === '--data-raw' || t === '--data-binary') { body = toks[++k]; bodyType = 'raw'; continue; }
+      if (t === '--data-urlencode') { body = toks[++k]; bodyType = 'urlencoded'; continue; }
+      if (t === '-F' || t === '--form') { body = toks[++k]; bodyType = 'form'; continue; }
+      if (t === '-u' || t === '--user') { ignores.push('auth (HTTP Basic)'); k++; continue; }
+      if (t === '-o' || t === '--output' || t === '-O') { k++; continue; }
+      if (t === '-L' || t === '--location' || t === '-s' || t === '--silent' || t === '-i' || t === '--include' || t === '-k' || t === '--insecure' || t === '--compressed' || t === '-v' || t === '--verbose') { continue; }
+      if (t === '-A' || t === '--user-agent') { headers.push('User-Agent: ' + toks[++k]); continue; }
+      if (t === '-e' || t === '--referer') { headers.push('Referer: ' + toks[++k]); continue; }
+      if (t === '-b' || t === '--cookie') { headers.push('Cookie: ' + toks[++k]); continue; }
+      if (t.startsWith('--')) { ignores.push(t); continue; }
+      if (t.startsWith('-')) { continue; }
+      if (!url) url = t;
+    }
+    if (!url) return null;
+    if (body && !method) method = 'POST';
+    if (!method) method = 'GET';
+    // headers object
+    const hObj = {};
+    headers.forEach(h => {
+      const c = h.indexOf(':');
+      if (c < 0) return;
+      hObj[h.slice(0, c).trim()] = h.slice(c + 1).trim();
+    });
+    if (body && !hObj['Content-Type']) hObj['Content-Type'] = bodyType === 'urlencoded' ? 'application/x-www-form-urlencoded' : bodyType === 'form' ? 'multipart/form-data' : 'application/json';
+    const note = ignores.length ? ' // NOTE: ' + ignores.join(', ') + ' not mapped to fetch (browser handles auth/Cookies itself)' : '';
+    const parts = [
+      'const res = await fetch(' + JSON.stringify(url, null, 0) + ', {',
+      '  method: ' + JSON.stringify(method) + ',',
+      Object.keys(hObj).length ? '  headers: ' + JSON.stringify(hObj, null, 0).replace(/\n\s*/g, ' ') + ',' : null,
+      body ? '  body: ' + JSON.stringify(body) + ',' : null,
+      '});',
+      note,
+    ].filter(Boolean);
+    return parts.join('\n');
+  }
+
+  function curlRunnerHtml(code) {
+    const fetchCode = curlToFetch(code);
+    const esc = encodeURIComponent(code);
+    if (!fetchCode) {
+      return `<pre><code class="hljs language-bash">${escapeHtml(code)}</code><span class="code-lang">curl</span><button class="copy-btn" data-code="${esc}" title="Copy">⎘</button></pre>`;
+    }
+    return `<div class="curl-runner" data-curl="${esc}">
+  <div class="curl-head"><span class="code-lang">curl → fetch</span><span class="curl-note">Converted automatically — Run sends the request from your browser</span></div>
+  <pre class="curl-src"><code class="hljs language-javascript">${escapeHtml(fetchCode)}</code></pre>
+  <div class="curl-actions"><button class="curl-run btn" type="button">▶ Run</button><button class="curl-copy copy-btn" data-code="${encodeURIComponent(fetchCode)}" title="Copy fetch code">⎘ Copy fetch</button></div>
+  <div class="curl-out" aria-live="polite"><div class="curl-out-idle">Response will appear here — status, headers, body and timing. CORS-blocked requests show the browser error as-is.</div></div>
+</div>`;
+  }
+
+  function initializeCurlRunners(rootEl) {
+    rootEl.querySelectorAll('.curl-runner').forEach(runner => {
+      if (runner.dataset.ready) return;
+      runner.dataset.ready = '1';
+      const src = decodeURIComponent(runner.dataset.curl);
+      const fetchCode = curlToFetch(src);
+      const out = runner.querySelector('.curl-out');
+      const run = async () => {
+        const t0 = performance.now();
+        out.innerHTML = '<div class="curl-out-run">Running…</div>';
+        try {
+          const fn = new Function('fetch', 'return (async () => {' + fetchCode + '\n;return res;\n})();');
+          const res = await fn(fetch);
+          const text = await res.text();
+          const ms = Math.round(performance.now() - t0);
+          const hdrs = [];
+          res.headers.forEach((v, k) => hdrs.push('<tr><th>' + escapeHtml(k) + '</th><td>' + escapeHtml(v) + '</td></tr>'));
+          const ct = res.headers.get('content-type') || '';
+          const bodyHtml = ct.includes('json')
+            ? '<pre class="curl-body hljs">' + (() => { try { return escapeHtml(JSON.stringify(JSON.parse(text), null, 2)); } catch (e) { return escapeHtml(text); } })() + '</pre>'
+            : ct.startsWith('text/html')
+              ? '<pre class="curl-body">' + escapeHtml(text.slice(0, 4000)) + (text.length > 4000 ? '\n… (' + text.length + ' chars, truncated)' : '') + '</pre>'
+              : '<pre class="curl-body">' + escapeHtml(text.slice(0, 4000)) + '</pre>';
+          out.innerHTML =
+            '<div class="curl-status ' + (res.ok ? 'ok' : 'err') + '">' + res.status + ' ' + escapeHtml(res.statusText || '') + ' · ' + ms + ' ms · ' + (text.length / 1024).toFixed(1) + ' KB</div>' +
+            '<table class="curl-headers"><tbody>' + (hdrs.join('') || '<tr><th>headers</th><td>none exposed (CORS may hide them)</td></tr>') + '</tbody></table>' +
+            bodyHtml;
+        } catch (e) {
+          const ms = Math.round(performance.now() - t0);
+          out.innerHTML = '<div class="curl-status err">Request failed · ' + ms + ' ms</div><pre class="curl-body">' + escapeHtml(String(e && e.message || e)) + '\n\nThis is usually CORS: the browser blocks cross-origin requests the server does not allow. Try the request from a server or an API with CORS enabled.</pre>';
+        }
+      };
+      runner.querySelector('.curl-run').addEventListener('click', run);
+    });
+  }
+
   function renderMarkdown(md) {
     const processed = preprocessMarkdown(md);
     let html = marked.parse(processed);
@@ -794,7 +929,11 @@ const Lumen = (() => {
 
     const prev = state.pages[idx - 1];
     const next = state.pages[idx + 1];
-    const pageDir = page.dir || detectDirection(page.content || '') || state.settings.dir;
+    // v1.3.2 — direction: explicit page.dir wins; setting 'auto' means the
+    // content container and each top-level block carry dir="auto", so
+    // Persian/Arabic paragraphs align RTL by their own content and the
+    // rest stays LTR. Interface stays LTR in auto mode.
+    const pageDir = page.dir || (state.settings.dir === 'auto' ? 'auto' : null) || detectDirection(page.content || '') || state.settings.dir;
     const dirAttr = pageDir === 'rtl' ? 'dir="rtl"' : (pageDir === 'auto' ? 'dir="auto"' : 'dir="ltr"');
     // Arrows follow the reading direction: "previous" sits at the start edge
     const rtl = pageDir === 'rtl';
@@ -869,13 +1008,17 @@ const Lumen = (() => {
     // Sliders — build dots and set initial position
     $$('#page .slider').forEach(slider => initializeSlider(slider));
 
+    // v1.3.2 — per-block auto direction (Persian blocks → RTL on their own)
+    if (pageDir === 'auto') applyAutoDirection($('#page'));
     // Interactive walkthroughs + flowcharts
     initializeTours($('#page'));
+    initializeCurlRunners($('#page'));
     initializeFlows($('#page'));
     initializeEmbeds($('#page'));
 
     // v1.3 — smart dates in this page's text
-    enhanceDates($('#page .markdown'));
+    // v1.3.2 — chips come only from explicit Date()/Time() wrappers in the
+    // source (written by the auto-pattern pass); no free-text scanning.
     bindSmartDates($('#page .markdown'));
     // v1.3 — interactive data tables (```datatable blocks)
     $$('#page .datatable').forEach(dt => {
@@ -1374,6 +1517,18 @@ const Lumen = (() => {
     });
   }
 
+  // v1.3.2 — when direction is 'auto', each top-level block in the content
+  // area gets dir="auto": the browser aligns each block by its own first
+  // strong character. Persian/Arabic text → RTL, everything else → LTR.
+  function applyAutoDirection(container) {
+    if (!container) return;
+    const area = container.querySelector('.markdown, .page-content') || container;
+    [...area.children].forEach(el => {
+      if (/^(STYLE|SCRIPT|BUTTON|INPUT|TEXTAREA|SELECT|IFRAME|SVG|CANVAS)$/.test(el.tagName)) return;
+      if (!el.hasAttribute('dir')) el.setAttribute('dir', 'auto');
+    });
+  }
+
   // -------- Interactive screenshot walkthrough (:::tour) --------
   // Shows an app "in work" using only images: each step is a screenshot,
   // hotspots (x%,y% -> step) are clickable circles that jump between steps.
@@ -1862,7 +2017,7 @@ const Lumen = (() => {
     applyViewMode();
     $('#themeVal').textContent = themeLabel(state.settings.theme);
     $('#fontVal').textContent = state.settings.font + 'px';
-    $('#dirVal').textContent = state.settings.dir.toUpperCase();
+    $('#dirVal').textContent = state.settings.dir === 'auto' ? 'Auto' : state.settings.dir.toUpperCase();
     $('#densityVal').textContent = state.settings.density;
     $('#fontSlider').value = state.settings.font;
     // v1.3 — date order (D/M vs M/D) for ambiguous numeric dates
@@ -1873,6 +2028,10 @@ const Lumen = (() => {
 
     // Segmented buttons show the active option (also for screen readers)
     $$('[data-dir]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dir === state.settings.dir)));
+    // v1.3.2 — 'auto': document stays LTR; each rendered BLOCK gets
+    // dir=auto so Persian/Arabic paragraphs align RTL automatically.
+    document.documentElement.setAttribute('dir', state.settings.dir === 'auto' ? 'ltr' : state.settings.dir);
+    document.documentElement.classList.toggle('dir-auto', state.settings.dir === 'auto');
     $$('[data-density]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.density === state.settings.density)));
     renderThemeGrid();
   }
@@ -3039,7 +3198,12 @@ const Lumen = (() => {
   function gatePage(payload) {
     // A minimal self-contained unlock page. It decrypts the payload and
     // document.write()s it, replacing itself with the real documentation.
-    const p = JSON.stringify(payload).replace(/<\x2fscript/gi, '<\\/script');
+    // payload may arrive as a JSON string (from encryptHTML) or an object;
+    // normalise to an object, then stringify ONCE. Double-stringifying was
+    // the "right password reported wrong" bug: P became a string, P.salt
+    // was undefined, and every decrypt failed.
+    const obj = (typeof payload === 'string') ? JSON.parse(payload) : payload;
+    const p = JSON.stringify(obj).replace(/<\x2fscript/gi, '<\\/script');
     // NOTE: the inner script tags are split ('</scr'+'ipt>') so this engine code
     // never terminates its own <script> block in the built single HTML file.
     return `<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>🔒 Encrypted Lumen document</title>
@@ -3255,6 +3419,56 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if (editorIsDirty() && !(await confirmDiscardEdits('The changes to this page are not saved yet. Close the editor and lose them?'))) return;
     closeEditor(true);
   }
+  // ---- v1.3.2: auto-pattern — write Date()/Time()/curl into the source ----
+  // While typing, patterns recognized on the current line are rewritten
+  // IN THE TEXT: 12/1/01 → Date(12/1/01), 13:00 → Time(13:00), a line
+  // starting with curl → a ```curl fenced block. Delete the wrapper to
+  // undo; re-typing the pattern re-wraps (idempotent guards below).
+  function autoPatternPass() {
+    if (state.settings.autoPattern === false) return; // the setting
+    const ta = $('#editorText');
+    const pos = ta.selectionStart;
+    const before = ta.value;
+    // only lines near the cursor (paragraph around it)
+    const lineStart = before.lastIndexOf('\n', Math.max(0, pos - 1)) + 1;
+    const lineEndIdx = before.indexOf('\n', pos);
+    const lineEnd = lineEndIdx === -1 ? before.length : lineEndIdx;
+    const line = before.slice(lineStart, lineEnd);
+    let out = line;
+
+    // curl line → fenced block (only when the line starts with curl)
+    if (/^\s*curl\s/.test(line) && !/^\s*```/.test(line)) {
+      out = '```curl\n' + line.replace(/^\s*curl\s/, 'curl ') + '\n```';
+    }
+
+    // Date(...) / Time(...) wrapping per token
+    if (!/```/.test(out)) {
+      const toks = out.split(/(\s+)/).map(tok => {
+        // skip already-wrapped, code, URLs, markdown structures
+        if (/^(Date|Time)\(/.test(tok)) return tok;
+        if (/^[@#>*\-\[!`_~|]/.test(tok)) return tok;
+        if (/https?:\/\//.test(tok)) return tok;
+        const bare = tok.replace(/^[({\["“'‘]+|[\s.,;:!?)"”'’]+$/g, '');
+        if (!/[0-9]/.test(bare)) return tok;
+        const hit = parseSmartDate(bare);
+        if (!hit) return tok;
+        if (hit.timeOnly) return 'Time(' + bare + ')' + tok.slice(tok.indexOf(bare) + bare.length);
+        if (hit.date.getFullYear() > 1999 && hit.date.getFullYear() < 2100) return 'Date(' + bare + ')' + tok.slice(tok.indexOf(bare) + bare.length);
+        return tok;
+      });
+      out = toks.join('');
+    }
+
+    if (out !== line) {
+      const next = before.slice(0, lineStart) + out + before.slice(lineEnd);
+      ta.value = next;
+      const delta = out.length - line.length;
+      ta.selectionStart = ta.selectionEnd = pos + delta;
+      refreshEditorDirty();
+      updateEditorPreview();
+    }
+  }
+
   function updateEditorPreview() {
     const text = $('#editorText').value;
     $('#editorPreview').innerHTML = renderMarkdown(text);
@@ -3264,11 +3478,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     initializeTours($('#editorPreview'));
     initializeFlows($('#editorPreview'));
     initializeEmbeds($('#editorPreview'));
+    initializeCurlRunners($('#editorPreview'));
     // v1.3 — data tables + smart dates inside the editor preview
     $('#editorPreview').querySelectorAll('.datatable').forEach(dt => {
       if (!dt.dataset.done) { initDataTable(dt, decodeURIComponent(dt.dataset.csv)); dt.dataset.done = '1'; }
     });
-    enhanceDates($('#editorPreview .markdown') || $('#editorPreview'));
+    // v1.3.2 — same: wrappers only, no free-text scan in the preview.
     bindSmartDates($('#editorPreview'));
     // If KaTeX was not loaded at render time, math-placeholder elements exist — load KaTeX and render them
     const preview = $('#editorPreview');
@@ -3282,12 +3497,17 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     const icon = $('#editorIcon').value.trim() || '📄';
     const section = $('#editorSection').value.trim() || 'Documentation';
     const content = $('#editorText').value;
-    // Auto-detect direction based on content (Persian/Arabic → rtl, else ltr)
-    const detectedDir = detectDirection(content);
+    // Direction: in 'auto' mode pages stay unpinned so each block decides
+    // its own direction at render; in ltr/rtl modes keep the page pin.
+    const detectedDir = state.settings.dir === 'auto' ? null : detectDirection(content);
     let isNew = false;
     if (editingPageId) {
       const p = state.pages.find(x => x.id === editingPageId);
       if (p) { p.title = title; p.icon = icon; p.section = section; p.content = content; p.dir = detectedDir; }
+      // v1.3.2 — in auto mode a page must not keep an old ltr/rtl pin:
+      // blocks decide their own direction at render time.
+      const saved = state.pages.find(x => x.id === editingPageId);
+      if (saved && state.settings.dir === 'auto') saved.dir = null;
     } else {
       const id = slugify(title) + '-' + Math.random().toString(36).slice(2, 6);
       state.pages.push({ id, title, icon, section, content, tags: [], dir: detectedDir });
@@ -4859,7 +5079,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.1', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.2', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -4909,6 +5129,13 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if (compressToggle) {
       compressToggle.checked = state.settings.compressImages !== false;
       compressToggle.addEventListener('change', (e) => { state.settings.compressImages = e.target.checked; save(); });
+    }
+
+    // v1.3.2 — auto-pattern toggle (dates/times/curl while typing)
+    const autoPat = $('#autoPatternToggle');
+    if (autoPat) {
+      autoPat.checked = state.settings.autoPattern !== false;
+      autoPat.addEventListener('change', (e) => { state.settings.autoPattern = e.target.checked; save(); toast(e.target.checked ? 'Auto-pattern on' : 'Auto-pattern off', e.target.checked ? '✨' : '⏸'); });
     }
 
     // Sync (update system)
@@ -5052,6 +5279,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     // Unsaved-change indicator for every editor field
     ['editorTitle', 'editorIcon', 'editorSection'].forEach(id => document.getElementById(id).addEventListener('input', refreshEditorDirty));
     editorText.addEventListener('input', refreshEditorDirty);
+    // v1.3.2 — auto-pattern: rewrite recognized patterns in the source text
+    editorText.addEventListener('input', debounce(autoPatternPass, 650));
+    editorText.addEventListener('keydown', (e) => {
+      // Enter also triggers the pass immediately (line finished)
+      if (e.key === 'Enter') setTimeout(autoPatternPass, 30);
+    });
     // Enter in the title moves on to the text instead of submitting nothing
     $('#editorTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); editorText.focus(); } });
     // Leaving the page with unsaved edits asks first

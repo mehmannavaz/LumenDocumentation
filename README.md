@@ -99,6 +99,13 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
 
+## v1.3.2 — Auto-pattern in the source text, executable curl, direction Auto
+
+- **Auto-pattern writes into the text**: typing `12/1/01` rewrites the source to `Date(12/1/01)` and `13:00` to `Time(13:00)`; chips exist only where the wrapper exists (delete it to render plain). Toggle in Settings → *Auto-pattern while typing*; a `curl` line becomes a fenced ```curl block.
+- **Executable curl**: ```curl blocks convert curl → fetch, with a Run button, response panel (status, headers, body, timing) and CORS errors explained. Mapped flags: -X, -H, -d, --data-*, -F, -A, -e, -b; unmapped ones are kept as comments.
+- **Direction Auto**: third direction option — interface LTR, each block aligns itself (Persian/Arabic → RTL). Re-saving a page in Auto mode clears its old pin.
+- **Fixed encrypted export**: the gate double-stringified its payload so the correct password was rejected. Round-trip verified.
+
 ## v1.3.1 — Time badges, HTML-only encryption, image paste, emoji picker, tour typing
 
 - **Dates and times render as badges** — `Date(12/10/26)` and `Time(13:00)` chips with icons and distinct colours; times support `13:00`, `01:00AM`, `9 a.m.`, `12 noon`, `14:30:05`. Click a time chip for 24h/12h/minutes forms; click a date for ISO, relative time and the D/M ↔ M/D flip.

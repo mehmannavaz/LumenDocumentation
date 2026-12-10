@@ -196,6 +196,7 @@
         <div class="btn-row" role="group" aria-label="Interface direction">
           <button class="btn" type="button" data-dir="ltr" aria-pressed="false">LTR (English)</button>
           <button class="btn" type="button" data-dir="rtl" aria-pressed="false">RTL (فارسی/عربی)</button>
+          <button class="btn" type="button" data-dir="auto" aria-pressed="false">Auto (per block)</button>
         </div>
         <div class="setting-hint">Affects the entire interface direction. Per-page direction is preserved in content.</div>
       </div>
@@ -250,6 +251,7 @@
           <button class="btn" id="resetBtn" type="button">Reset to defaults</button>
         </div>
         <label class="setting-check"><input type="checkbox" id="compressToggle" checked> Compress large images on upload (recommended)</label>
+        <label class="setting-check"><input type="checkbox" id="autoPatternToggle" checked> Auto-pattern while typing: 12/1/01 → Date(12/1/01), 13:00 → Time(13:00), curl line → executable block</label>
         <div class="setting-hint" id="storageStats">…</div>
         <div class="setting-hint">Pages &amp; settings live in localStorage; uploaded media lives in IndexedDB (much bigger). Snapshots keep the last 15 states.</div>
       </div>

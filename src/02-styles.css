@@ -2286,3 +2286,29 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
 .tour-controls { gap: 8px; }
 
 @media print { .emoji-btn, .emoji-picker { display: none !important; } }
+
+/* ============================================================
+   v1.3.2 — CURL RUNNER + AUTO DIRECTION
+   ============================================================ */
+.curl-runner { border: 1px solid var(--border, #262b36); border-radius: 10px; margin: 1em 0; overflow: hidden; background: var(--bg-2, #14171f); }
+.curl-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border, #262b36); }
+.curl-note { font-size: 11.5px; opacity: .65; }
+.curl-src { margin: 0; padding: 10px 12px; overflow-x: auto; max-height: 240px; }
+.curl-actions { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border, #262b36); }
+.curl-actions .curl-run { font-size: 12.5px; padding: 6px 14px; }
+.curl-copy { font-size: 12.5px; padding: 6px 10px; cursor: pointer; background: transparent; border: 1px solid var(--border, #262b36); border-radius: 6px; color: inherit; }
+.curl-out { padding: 10px 12px; font-size: 12.5px; }
+.curl-out-idle, .curl-out-run { opacity: .65; }
+.curl-status { font-weight: 600; padding: 6px 10px; border-radius: 6px; margin-bottom: 8px; }
+.curl-status.ok { background: color-mix(in srgb, var(--c-ok, #34d399) 14%, transparent); color: var(--c-ok, #34d399); }
+.curl-status.err { background: color-mix(in srgb, var(--c-danger, #f87171) 14%, transparent); color: var(--c-danger, #f87171); }
+.curl-headers { border-collapse: collapse; margin-bottom: 8px; }
+.curl-headers th { text-align: left; font-size: 11px; opacity: .7; padding: 3px 10px 3px 0; white-space: nowrap; }
+.curl-headers td { font-size: 11.5px; font-family: var(--mono, monospace); padding: 3px 0; }
+.curl-body { margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--bg, #0b0d12); overflow-x: auto; max-height: 320px; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+
+/* auto direction: each block aligns itself */
+.dir-auto .markdown > * { text-align: start; }
+[dir="auto"] { text-align: start; }
+
+@media print { .curl-actions, .curl-out-idle { display: none; } }
