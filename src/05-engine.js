@@ -37,7 +37,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.8',
+      version: '1.3.9',
       author: '',
       icon: '✦',
     },
@@ -4447,10 +4447,13 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   }
 
   // -------- GitHub publish + update system --------
-  // Two jobs, one set of settings (state.settings.sync):
+  // Three jobs, one set of settings (state.settings.sync):
   //   publishToGitHub() — the one-click install: check the token, create the
   //     repository when it is missing, upload the standalone page (index.html),
   //     the data file (lumen-data.json) and .nojekyll, then switch on Pages.
+  //   pushToGitHubQuiet() — saving pushes: after Ctrl+S in the editor or
+  //     closing Settings, re-publish the current content (creating the
+  //     repository too) and refresh the github.io site — no dialogs.
   //   checkForUpdates() — pull a newer lumen-data.json (or an exported .html /
   //     .md file) from the repository and apply it locally.
   // The token lives in this browser's localStorage only and is removed from
@@ -4912,6 +4915,95 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     }
   }
 
+  // The saving path: publishToGitHub without its status-line chatter, its
+  // dialogs and its Pages polling — Ctrl+S and closing Settings call this
+  // after the local save. Creates the repository on a first save-push too
+  // (the very first publish may well happen from a Ctrl+S), but never asks
+  // the replace-index.html question: a save-push only ever re-publishes the
+  // Lumen page over one Lumen already published (cfg.repo + publishedAt).
+  // Returns true when GitHub ends up holding the local content.
+  async function pushToGitHubQuiet() {
+    const cfg = state.settings.sync || {};
+    if (!cfg.token || !navigator.onLine) return false;   // nothing to push through
+    let pushCfg = cfg;
+    if (!cfg.repo || !cfg.publishedAt || !cfg.pages) {
+      // Publish settings are not complete enough to push quietly — finish
+      // them through the full flow once (it also creates the repository).
+      return publishToGitHub();
+    }
+    let me;
+    try {
+      me = await ghApi(cfg, 'GET', '/user');
+    } catch (e) {
+      notifyOutsideSettings('Push failed: ' + escapeHtml(e.message), '⚠');
+      return false;
+    }
+    const parsed = normalizeRepoName(cfg, me.login);
+    if (!parsed || !parsed.name) return false;
+    const full = parsed.owner + '/' + parsed.name;
+    const api = '/repos/' + full;
+    try {
+      // The remote content decides whether anything needs to be uploaded at
+      // all — an unchanged save must not create an empty GitHub commit.
+      let remoteSig = null;
+      try { remoteSig = syncSignature(JSON.parse(await ghRawFile(cfg, full, cfg.path || PUBLISH_FILE, cfg.branch || 'main'))); }
+      catch (e) { /* missing file or repository: publish it below */ }
+      const localSig = syncSignature({ pages: state.pages, doc: state.doc });
+      if (remoteSig && remoteSig.pages === localSig.pages) {
+        Object.assign(cfg, { repo: full, publishedAt: new Date().toISOString() });
+        save();
+        return true;                                  // GitHub is already up to date
+      }
+      const exportedAt = new Date().toISOString();
+      const html = exportSingleHTMLCore(true);
+      if (!html) throw new Error('Could not build the standalone page.');
+      const data = JSON.stringify({
+        pages: state.pages, bookmarks: state.bookmarks, annotations: state.annotations,
+        doc: state.doc, fileStore, version: 1, exportedAt,
+      }, null, 2);
+      const files = [
+        { path: 'index.html', text: html },
+        { path: PUBLISH_FILE, text: data },
+      ];
+      const message = 'Update ' + (state.doc.name || 'documentation') + ' with Lumen';
+      for (let i = 0; i < files.length; i++) {
+        const fileApi = api + '/contents/' + encodeGitPath(files[i].path);
+        let sha;
+        try { sha = (await ghApi(cfg, 'GET', fileApi + '?ref=' + encodeURIComponent(cfg.branch || 'main'))).sha; }
+        catch (e) { if (e.status !== 404) throw e; }
+        await ghApi(cfg, 'PUT', fileApi, { message, content: base64Utf8(files[i].text), branch: cfg.branch || 'main', ...(sha ? { sha } : {}) });
+      }
+      // A quiet push refreshes the github.io site too, but without the
+      // build polling — the previous build keeps serving while this one builds.
+      let site = null;
+      try {
+        try { site = await ghApi(cfg, 'GET', api + '/pages'); }
+        catch (e) { if (e.status !== 404) throw e; }
+        if (!site) site = await ghApi(cfg, 'POST', api + '/pages', { build_type: 'legacy', source: { branch: cfg.branch || 'main', path: '/' } });
+      } catch (e) { /* Pages is best-effort on a quiet push; the panel has the details */ }
+      const siteUrl = site ? (site.html_url || pagesSiteUrl(parsed.owner, parsed.name)) : cfg.siteUrl || '';
+      Object.assign(cfg, { repo: full, path: cfg.path || PUBLISH_FILE, publishedAt: exportedAt, siteUrl });
+      save();
+      syncPublishedState();
+      if ($('#syncResult')) showPublishResult(full, siteUrl, '');
+      if (site) watchPagesBuild(cfg, full);
+      notifyOutsideSettings('Pushed to ' + escapeHtml(full) + ' — site updating', '✓');
+      return true;
+    } catch (e) {
+      notifyOutsideSettings('Push failed: ' + escapeHtml(e.message), '⚠');
+      return false;
+    }
+  }
+
+  function saveAndPush() {
+    if (pushInFlight) return;   // one push at a time: the last save wins
+    pushInFlight = true;
+    Promise.resolve(pushToGitHubQuiet())
+      .catch(() => {})
+      .finally(() => { pushInFlight = false; });
+  }
+  let pushInFlight = false;
+
   // -------- AI assist (optional, bring-your-own-endpoint) --------
   // Works with any OpenAI-compatible chat completions API (OpenAI, OpenRouter,
   // Ollama, LM Studio…). The endpoint + key stay in this browser's localStorage.
@@ -5215,6 +5307,9 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if (!el || !el.classList.contains('open')) return;
     el.classList.remove('open');
     restoreFocus(el);
+    // v1.3.9 — closing Settings saves the fields and, when the GitHub
+    // publish settings are configured, pushes the documentation again
+    if (id === 'settingsModal') saveAndPush();
   }
   function restoreFocus(el) {
     const t = el._trigger;
@@ -5442,8 +5537,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
-      if ($('#editorOverlay').classList.contains('open')) saveEditorPage();
-      else exportSingleHTML();
+      if ($('#editorOverlay').classList.contains('open')) {
+        saveEditorPage();
+        // v1.3.9 — saving also pushes to GitHub when the publish
+        // settings (token) are configured; the local save is done either way
+        saveAndPush();
+      } else exportSingleHTML();
       return;
     }
     // Escape always closes the topmost layer, wherever the focus is
@@ -5785,7 +5884,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.8', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.9', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;

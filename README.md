@@ -22,6 +22,7 @@
 - **Viewer mode** (V) — hide every editing control when you hand the file to readers
 - **Version history** (H) — automatic snapshots before every destructive action; restore anything
 - **Publish to GitHub in one click** — paste a fine-grained token, press one button: Lumen creates the repository, uploads the site and switches on GitHub Pages (Settings → Publish & Sync)
+- **Saving pushes** — after the first publish, Ctrl+S in the editor and closing Settings re-publish to GitHub and refresh the site; unchanged saves upload nothing, and a failed push never costs the local save
 - **Check for updates** — compares the GitHub copy with the current pages and applies a newer version
 - **Offline mode** — CDN libraries are cached on first visit; after that the file works with no network
 - **Smart uploads** — media lives in IndexedDB (big!), large images auto-compress, old data migrates automatically
@@ -83,6 +84,7 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 - [x] ~~Automatically update system~~ (GitHub sync, manual + auto-check)
 - [x] ~~Update via GitHub with token, saved locally~~
 - [x] ~~Publish to GitHub in one click~~ (creates the repository, uploads, switches on Pages — v1.3.8)
+- [x] ~~Saving pushes to GitHub~~ (Ctrl+S and closing Settings re-publish and refresh the site — v1.3.9)
 - [x] ~~Offline mode after first visit~~
 - [x] ~~Version manager — treat documents like code~~ (snapshots + restore)
 - [x] ~~Screenshot engine reacting on clicks~~ (`:::tour` walkthroughs)
@@ -100,6 +102,13 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 ## Screens
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
+
+## v1.3.9 — Saving pushes to GitHub
+
+- **Ctrl+S pushes**: after the first publish, saving a page in the editor (Ctrl+S) re-publishes the content to the repository and refreshes the github.io site; closing Settings pushes the same way. The local save happens first, so a failed push (offline, quota, GitHub error) never costs the work — a toast names the problem.
+- **No empty commits**: before uploading, the push compares the content signatures of local and remote; matching signatures skip the upload entirely.
+- **First push from Ctrl+S**: the push path also creates the repository when it does not exist yet, so the very first publish can happen from a save after pasting the token.
+- **Verified** against the simulated GitHub API (22 checks): save-push uploads the two files, identical saves upload nothing, outage keeps the local save, no token → no API traffic, closing Settings pushes, exports carry no token.
 
 ## v1.3.8 — Publish to GitHub in one click
 
