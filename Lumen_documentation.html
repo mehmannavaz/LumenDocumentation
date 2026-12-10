@@ -2302,42 +2302,50 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
    v1.3.3 — SUGGESTION GHOST, MINIMAL CURL RUNNER, RTL MATH
    ============================================================ */
 
-/* suggestion list in the editor — every row leads with the Tab key icon */
+/* suggestion list in the editor — ONE ⇥ Tab title above the box;
+   rows are plain text, selection changes no colors (v1.3.5) */
 .editor-write { position: relative; }
 .ap-ghost {
   position: absolute; z-index: 30; display: none;
   background: var(--bg-elevated, #18181d);
   border: 1px solid var(--border, #2a2a30); border-radius: 8px;
   font-size: 12px; font-family: var(--mono, monospace);
-  padding: 2px; min-width: 140px; max-width: 300px;
+  padding: 2px 0 2px 0; min-width: 140px; max-width: 300px;
   box-shadow: 0 6px 18px rgba(0,0,0,.45);
 }
 .ap-ghost.show { display: block; }
+.ap-title {
+  color: var(--text-muted, #6e6e76); font-size: 11px;
+  padding: 3px 10px 2px; border-bottom: 1px solid var(--border, #2a2a30);
+  margin-bottom: 2px; letter-spacing: .4px;
+}
 .ap-item {
-  display: flex; align-items: center; gap: 8px; width: -moz-fit-content; width: fit-content; min-width: 100%;
+  display: flex; align-items: center; gap: 8px; width: 100%;
   background: none; border: 0; border-radius: 6px;
-  color: var(--text-body, #c7c7cc); padding: 4px 8px;
+  color: var(--text-body, #c7c7cc); padding: 4px 10px;
   font: inherit; text-align: start; cursor: pointer; white-space: nowrap;
 }
-.ap-item:hover, .ap-item.sel { background: var(--bg-hover, #1f1f26); color: var(--text, #fff); }
-.ap-item.sel .ap-label { color: var(--accent-bright, #f2d5b3); }
-.ap-tab {
-  color: var(--accent, #d4af7f); font-size: 11px;
-  border: 1px solid var(--border, #2a2a30); border-radius: 4px;
-  padding: 1px 5px; flex: none;
-}
+.ap-item:hover { background: var(--bg-hover, #1f1f26); }
 .ap-hint { color: var(--text-muted, #6e6e76); font-size: 11px; margin-inline-start: auto; flex: none; }
 
-/* minimal curl runner: command + one button + one response line */
-.curl-runner { margin: .6em 0; }
-.curl-runner pre { margin: 0; }
-.curl-run {
-  position: absolute; inset-inline-end: 44px; top: 6px;
-  background: transparent; color: var(--accent, #d4af7f);
-  border: 1px solid var(--border, #2a2a30); border-radius: 6px;
-  font-size: 12px; padding: 2px 10px; cursor: pointer;
+/* curl runner: an action bar (Run + Copy) above the command (v1.3.5) */
+.curl-runner { margin: .8em 0; }
+.curl-bar {
+  display: flex; gap: 8px; align-items: center;
+  margin-bottom: -1px; border: 1px solid var(--border, #2a2a30);
+  border-bottom: 0; border-radius: 8px 8px 0 0;
+  background: var(--bg-elevated, #18181d); padding: 6px 8px;
 }
-.curl-run:hover { background: var(--bg-hover, #1f1f26); }
+.curl-runner pre { margin: 0; border-radius: 0 0 8px 8px; }
+.curl-run, .curl-copy {
+  background: var(--bg-hover, #1f1f26); color: var(--text-body, #c7c7cc);
+  border: 1px solid var(--border, #2a2a30); border-radius: 6px;
+  font-size: 12px; padding: 3px 12px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  transition: color .15s, border-color .15s;
+}
+.curl-run:hover, .curl-copy:hover { color: var(--text, #fff); border-color: var(--border-strong, #3a3a42); }
+.curl-run:active { transform: translateY(1px); }
 .curl-out { font-size: 12px; margin-top: 2px; }
 .curl-out-run { opacity: .6; padding: 2px 0; }
 .curl-status { font-weight: 600; padding: 2px 0; }
@@ -3159,7 +3167,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.4',
+      version: '1.3.5',
       author: '',
       icon: '✦',
     },
@@ -3850,11 +3858,15 @@ const Lumen = (() => {
   }
 
   function curlRunnerHtml(code) {
-    // v1.3.3 — simplified: the curl command itself, one ▶ Run button,
-    // and one quiet response line. No converted-code dump, no header table.
+    // v1.3.5 — a compact action bar above the command: ▶ Run and ⎘ Copy
+    // as real labelled buttons, the command below, response under it.
     const esc = encodeURIComponent(code);
     return `<div class="curl-runner" data-curl="${esc}">
-<pre><code class="hljs language-bash">${escapeHtml(code)}</code><button class="curl-run" type="button" title="Run this request">▶</button><button class="copy-btn" data-code="${esc}" title="Copy">⎘</button></pre>
+<div class="curl-bar">
+  <button class="curl-run" type="button">▶ Run</button>
+  <button class="copy-btn curl-copy" data-code="${esc}" type="button" title="Copy command">⎘ Copy</button>
+</div>
+<pre><code class="hljs language-bash">${escapeHtml(code)}</code></pre>
 <div class="curl-out" aria-live="polite"></div>
 </div>`;
   }
@@ -3869,19 +3881,32 @@ const Lumen = (() => {
       const run = async () => {
         const t0 = performance.now();
         out.innerHTML = '<div class="curl-out-run">…</div>';
-        try {
-          const fn = new Function('fetch', 'return (async () => {' + fetchCode + '\n;return res;\n})();');
-          const res = await fn(fetch);
-          const text = await res.text();
+        const show = (res, text, viaProxy) => {
           const ms = Math.round(performance.now() - t0);
           const ct = res.headers.get('content-type') || '';
           let body = text;
           if (ct.includes('json')) { try { body = JSON.stringify(JSON.parse(text), null, 2); } catch (e) {} }
           out.innerHTML =
-            '<div class="curl-status ' + (res.ok ? 'ok' : 'err') + '">' + res.status + ' ' + escapeHtml(res.statusText || '') + ' · ' + ms + ' ms · ' + (text.length / 1024).toFixed(1) + ' KB</div>' +
+            '<div class="curl-status ' + (res.ok ? 'ok' : 'err') + '">' + res.status + ' ' + escapeHtml(res.statusText || '') + ' · ' + ms + ' ms · ' + (text.length / 1024).toFixed(1) + ' KB' + (viaProxy ? ' · via proxy' : '') + '</div>' +
             '<pre class="curl-body">' + escapeHtml(body.slice(0, 2000)) + (body.length > 2000 ? '\n…' : '') + '</pre>';
+        };
+        try {
+          const fn = new Function('fetch', 'return (async () => {' + fetchCode + '\n;return res;\n})();');
+          const res = await fn(fetch);
+          show(res, await res.text(), false);
         } catch (e) {
-          out.innerHTML = '<div class="curl-status err">failed</div><pre class="curl-body">' + escapeHtml(String(e && e.message || e)) + '\n(cross-origin requests need CORS on the server)</pre>';
+          // CORS (or network) blocked the direct request — retry through a
+          // public proxy so the reader still sees a real response.
+          const url = (src.match(/https?:\/\/[^\s'"]+/) || [])[0];
+          if (url && /^https?:/.test(url)) {
+            try {
+              const res = await fetch('https://corsproxy.io/?url=' + encodeURIComponent(url));
+              show(res, await res.text(), true);
+              return;
+            } catch (e2) {}
+          }
+          const ms = Math.round(performance.now() - t0);
+          out.innerHTML = '<div class="curl-status err">failed · ' + ms + ' ms</div><pre class="curl-body">' + escapeHtml(String(e && e.message || e)) + '\n\nThe browser blocked this request (no CORS on the server) and the proxy fallback also failed — try an API with CORS enabled.</pre>';
         }
       };
       runner.querySelector('.curl-run').addEventListener('click', run);
@@ -6551,6 +6576,9 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   let apSuggestion = null;   // { start, end, insert, label }
   let apItems = [];          // [{ start, end, insert, label, kind, hint }]
   let apIndex = 0;           // highlighted row
+  let apApplied = -1;        // row already applied (Tab cycling); -1 = none
+  let apAnchor = null;       // where the last Tab inserted, so a second
+                             // Tab can SWAP that insert for the next row
 
   function computeAutoPattern() {
     if (state.settings.autoPattern === false) return null;
@@ -6646,13 +6674,15 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       }
     }
     apIndex = 0;
+    apApplied = -1; // nothing applied yet
     if (!apItems.length) { ghost.classList.remove('show'); ghost.innerHTML = ''; return; }
     // measure caret position for the suggestion list
     const mirror = buildCaretMirror(ta);
     const caret = mirror.caretPos(ta.selectionStart);
-    ghost.innerHTML = apItems.map((it, i) =>
-      '<button type="button" class="ap-item' + (i === apIndex ? ' sel' : '') + '" data-i="' + i + '">' +
-      '<span class="ap-tab">⇥ Tab</span><span class="ap-label">' + escapeHtml(it.label) + '</span>' +
+    // ONE ⇥ Tab title above the box — the rows themselves stay plain
+    ghost.innerHTML = '<div class="ap-title">⇥ Tab</div>' + apItems.map((it, i) =>
+      '<button type="button" class="ap-item" data-i="' + i + '">' +
+      '<span class="ap-label">' + escapeHtml(it.label) + '</span>' +
       (it.hint ? '<span class="ap-hint">' + escapeHtml(it.hint) + '</span>' : '') +
       '</button>').join('');
     ghost.querySelectorAll('.ap-item').forEach(btn => {
@@ -6699,6 +6729,14 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     const ta = $('#editorText');
     const s = apItems[apIndex];
     if (!s) return false;
+    let start = s.start, end = s.end;
+    // Tab cycling: if a previous Tab already inserted a row at the same
+    // spot, SWAP that text for this row instead of inserting again.
+    if (apAnchor && apAnchor.start === s.start && apAnchor.insert) {
+      ta.value = ta.value.slice(0, apAnchor.start) + apAnchor.insert + ta.value.slice(apAnchor.start + apAnchor.insert.length);
+      start = apAnchor.start;
+      end = start + apAnchor.insert.length; // remove the old insert
+    }
     if (s.kind === 'curl') {
       // fence the whole current line into a ```curl block
       const v = ta.value;
@@ -6707,22 +6745,28 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       const fenced = '```curl\n' + line.trim() + '\n```';
       ta.value = v.slice(0, s.start) + fenced + v.slice(lineEnd);
       ta.selectionStart = ta.selectionEnd = s.start + fenced.length;
+      apAnchor = null; // curl fence does not cycle
     } else {
       // wrap the token: replace [start,end) with the wrapper
       const v = ta.value;
-      ta.value = v.slice(0, s.start) + s.insert + v.slice(s.end);
-      ta.selectionStart = ta.selectionEnd = s.start + s.insert.length;
+      ta.value = v.slice(0, start) + s.insert + v.slice(end);
+      ta.selectionStart = ta.selectionEnd = start + s.insert.length;
+      apAnchor = { start, insert: s.insert };
     }
-    apSuggestion = null;
-    $('#apGhost').classList.remove('show');
+    apApplied = apIndex;
+    apIndex = (apIndex + 1) % apItems.length; // next Tab swaps to next row
     refreshEditorDirty();
     updateEditorPreview();
+    // keep the box open while cycling; close it when only one row existed
+    if (apItems.length < 2) { dismissAutoPattern(); }
     return true;
   }
 
   function dismissAutoPattern() {
     apSuggestion = null;
     apItems = [];
+    apApplied = -1;
+    apAnchor = null;
     const ghost = $('#apGhost');
     if (ghost) { ghost.classList.remove('show'); ghost.innerHTML = ''; }
   }
@@ -8344,7 +8388,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.4', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.5', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -8605,6 +8649,8 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   return {
     init,
     go,
+    closeEditor,
+    openEditor,
     goNext,
     goPrev,
     goBack,
@@ -8653,7 +8699,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
   {
     "id": "cover",
     "title": "Lumen",
-    "subtitle": "A single-file static documentation engine · v1.3.4",
+    "subtitle": "A single-file static documentation engine · v1.3.5",
     "section": "Start",
     "icon": "✦",
     "tags": [
@@ -8685,7 +8731,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
       "changelog"
     ],
     "dir": "ltr",
-    "content": "# What's New\n\n## v1.3.4 — RTL preview, suggestion list\n\nTwo upgrades from user feedback on the v1.3.3 suggestions.\n\n- **The preview is now right-to-left while you edit a Persian page.** The preview pane follows the direction of the page and its text, so what you see while writing is what the saved page renders — including the math, which stays a correct LTR island inside the RTL paragraph.\n- **Suggestions are a real list now, and every row starts with a ⇥ Tab chip.** One row for the pattern (Date/Time/curl as before), and when there is no pattern: word suggestions — a completion of what you are typing and a spelling fix (did you mean), drawn from a built-in dictionary plus the words of your own document. Move with ↑ and ↓, accept the highlighted row with Tab, dismiss with Esc, or click a row with the mouse.\n\n## v1.3.3 — Suggestions, minimal curl, RTL math fix\n\nThree corrections to v1.3.2, straight from user feedback.\n\n- **Auto-pattern is now a suggestion, not a rewrite.** Nothing changes your text on its own anymore. Type 12/1/01 and a small ghost hint appears at the caret: press **Tab** to accept it once (Date(12/1/01) is written), press **Esc** or keep typing to dismiss it. A wrapper you delete stays deleted — it only comes back if you accept the hint again. Works for times and for a line that starts with curl. The Settings toggle turns hints off entirely.\n- **Curl blocks are minimal now.** A curl block shows the command itself, one ▶ button, and after you run it one status line (200 · 640 ms · 0.7 KB) and the body. No converted-code dump, no header table, no explanatory paragraphs.\n- **Fixed: math scrambled inside Persian text.** Inline formulas render as a single LTR island inside the RTL paragraph, so E = mc² keeps its order — not mc2 E=. Applies to both the immediate and the lazy KaTeX render paths.\n\n## v1.3.2 — Auto-pattern, executable curl, direction Auto, encrypted-export fix\n\nFour changes from user feedback, plus a real bug fix in the encrypted export.\n\n- **Patterns are written into the text itself.** Type `12/1/01` in the editor and it becomes `Date(12/1/01)` in the source; `13:00` becomes `Time(13:00)`. The chip only exists because the wrapper is in the text — delete it and it renders plain. A new setting, *Auto-pattern while typing*, turns this off entirely, and it also fences a `curl` line into a runnable block.\n- **```curl blocks execute.** A curl command is converted to fetch code, shown next to a **Run** button that sends the request from your browser and prints status, headers, body and timing. CORS failures are explained as-is. Verified live against httpbin.org.\n- **Direction: Auto.** A third direction option where the interface stays LTR and every paragraph decides its own alignment — Persian/Arabic blocks render RTL, everything else LTR. Pages re-saved in Auto mode drop their old LTR/RTL pin.\n- **Fixed: the encrypted HTML export rejected the right password.** The gate page double-stringified its payload, so every password failed. Verified round-trip: export with a password, unlock with the same password.\n\n## v1.3.1 — Times in text, encrypted HTML-only, emoji picker, tour typing, image paste\n\nFive refinements shipped from user feedback.\n\n- **Times are recognised too — and both dates and times now look like badges.** `13:00`, `01:00AM`, `9 a.m.`, `12 noon`, `14:30:05` and every date format render as framed chips — `Time(13:00)` with a clock icon, `Date(12/10/26)` with a calendar icon — so you can see at a glance what was recognised. Click one for details; a time chip shows 24-hour, 12-hour and minutes-since-midnight forms.\n- **Encryption is HTML-only.** The encrypted export is the same single HTML file, fully encrypted with AES-GCM + PBKDF2; the only unencrypted part is the small gate that asks for the password, decrypts the rest and renders it. There is no separate JSON format — one file, one password.\n- **Paste images straight into the editor.** Copy a screenshot anywhere and press Ctrl+V in the editor: it is stored, compressed if large, and inserted as markdown at the cursor.\n- **A built-in emoji picker** on every icon field (page editor, new document, settings). Click 🙂 and search by word — “lock”, “book”, “chart” — instead of hunting for an emoji elsewhere.\n- **Tour walkthroughs are typeable.** The step counter is now an input: type a step number and press Enter to jump there (arrows and dots still work); `:::tour` also accepts a JSON body with a steps array.\n\n## v1.3.0 — Smart dates, data tables, formula box, encryption\n\nFour big features and one bug fix.\n\n- **The E key now edits the current page.** It used to always open a blank new page — a bug. Press [kbd:E] to edit what you are reading, [kbd:N] to start a new page.\n- **Dates in text are live.** Write 12/10/2026, 2026-12-09, 10 Dec 2026 or December 25, 2026 and Lumen recognises them — click one for the full value in every format, with the relative distance (today, in 3 days) and, for ambiguous ones like 12/10/2026, a one-click flip between D/M/Y and M/D/Y readings. Pick your default in Settings → Date format.\n- **Data tables.** A ```datatable code block with CSV becomes an interactive table: click headers to sort, type to filter rows, show/hide columns, read per-column stats (sum, average, min–max), see data bars on numeric cells, copy or download the result as CSV. Cells support Excel-style formulas — =C2*25, =SUM(C), =AVG(D), MIN/MAX/COUNT/STDEV — computed in the browser.\n- **A math formula box.** Press [kbd:Ctrl+M] inside the editor for a dialog with a live KaTeX preview, a symbol palette (fractions, integrals, matrices) and Insert-into-page.\n- **Password-protected exports.** Export → Encrypted HTML produces a single file encrypted with AES-GCM + PBKDF2 (310,000 iterations) that opens with a password prompt in any browser, no tools. The JSON backup can be encrypted the same way and re-imported with the password.\n\n## v1.2.1 — Polish pass\n\nA round of fixes for the rough edges on every screen. There is nothing new to learn — things simply work the way they look like they should.\n\n- **Shortcuts cannot fire behind a dialog.** Single-key shortcuts are paused while a dialog, a menu or the editor is open, and while you type in any field. [kbd:Esc] now closes only the top layer (a menu first, then the dialog under it, then the editor) instead of wiping everything that is open.\n- **A real shortcut list on [kbd:?].** The `?` key opens a keyboard-shortcuts dialog; the command palette keeps [kbd:⌘K].\n- **Unsaved changes are never lost silently.** As soon as you edit a page the editor shows a dot and the words *Unsaved changes*. It asks before you close it, switch to another page or leave the file, and [kbd:Ctrl+S] saves as before.\n- **Delete, restore and reset ask inside the app.** The browser's own confirmation box is blocked in embedded previews and iframes, which used to make *Delete page* do nothing. Every confirmation is now an in-app dialog that starts on **Cancel**, so pressing Enter never confirms a destructive action by accident.\n- **A tidier top bar.** The buttons are grouped (save and edit, navigate, share), the duplicate `</>` export button is gone, and on narrower screens the actions that no longer fit move into a **⋯ More** menu.\n- **Phones.** The sidebar is a drawer with a dimmed backdrop, the top bar has a search button, the editor switches between **Write** and **Preview** instead of stacking two tiny panes, and the formatting toolbar can be hidden to give the text more room.\n- **Search and outline.** The search dropdown lines up under the field (and under the whole top bar on phones) with a header that shows the number of results and a close button. Outline cards, images, tour dots and export options all work from the keyboard.\n- **Reading progress on every page.** The status bar shows how far you are even on pages without headings, and *Last visited* refers to your previous visit instead of always saying *just now*.\n- **Readable colours.** Muted text, accent-coloured text, status colours and the smallest labels meet a 4.5:1 contrast ratio on all five themes, and a custom accent colour automatically gets a readable text variant.\n- **Links that behave like links.** Sidebar entries, the on-page outline, heading anchors and the previous / next buttons are real links with visible focus states; wide tables scroll inside their own box instead of stretching the page.\n\n## v1.2 — Live HTML embeds & real saving\n\n- **Drop an `.html` file → get a live page, not code.** Dropping or uploading an HTML file into the editor now embeds it as a *running, sandboxed page* — with **↗ Open** (new tab) and **⬇ Save** buttons right above it. The page source stays one short `:::embed file://…` block, and exports carry the file inside them, so the embed keeps working in shared copies.\n- **Ctrl+S now actually saves.** Outside the editor, [kbd:Ctrl+S] — or the new 💾 top-bar button — downloads a fresh standalone copy of the whole documentation: engine, pages, media, everything. This works even where the browser's own \"save page\" fails (blob previews, iframes, embedded web-views), and it works **inside exported files too**, so readers can save their own copy with one click.\n- **Moving documentation = moving one file.** Every export is a complete, self-contained Lumen file. Email it, put it on a USB stick, host it on any static server — double-click and it runs.\n\n:::tip\nThe 💾 button stays visible in viewer mode. Hand an exported file to your readers: they can save their own copy even if they never touch a keyboard shortcut.\n:::\n\n## v1.1 — \"Make it just work\"\n\nv1.1 is the \"make it just work\" release: every bug from the v1.0 notes is fixed, the biggest wishes are built, and the file is now assembled from clean source parts.\n\n## Fixed\n\n- **Uploads no longer blow up storage.** Media files now live in IndexedDB (hundreds of MB) instead of localStorage (~5MB), and big images are automatically downscaled on upload. Old documents migrate automatically.\n- **⌘K arrow keys keep the selection in sight.** The palette (and search) now scroll the highlighted item into view instead of letting it leave the screen.\n- **Overlays have visible close buttons.** The command palette, search dropdown, and image zoom all show a ✕ now — no more hunting for the shortcut.\n- **Mermaid diagrams follow your theme** (light themes get light diagrams).\n- A stack of small ones: duplicate heading anchors, TOC listener leak, density toggle not resetting, `\"` in titles breaking attributes, imports leaving you on a stale page, exports corrupted by literal `<\/script>` in content.\n\n## New\n\n:::card-grid\n:::card 🔒 Viewer mode\nPress [kbd:V] to hide every editing control — perfect for handing the file to readers. They keep themes, search, and export; the editor disappears.\n:::\n:::card ⏱ Version history\nSnapshots are taken automatically before every destructive action (delete, import, reset, remote update). Press [kbd:H] to browse and restore.\n:::\n:::card ⬇ Update & Sync\nPoint Lumen at a GitHub repo (Settings → Update & Sync) and pull updated documentation straight into the browser — with an optional token for private repos.\n:::\n:::card ⬡ Flowcharts\nFour shapes, four directions, auto-organized. See [Custom Extensions](page://custom-extensions).\n:::\n:::card 📷 Walkthroughs\nClickable screenshot tours — show an app in work using only images.\n:::\n:::card 🌐 Offline mode\nCDN libraries are cached on first visit; after that the file works with no network at all. The status bar shows Online/Offline.\n:::\n:::\n\nAlso new: **accent color + custom CSS** in Settings, an optional **AI assist** (bring your own OpenAI-compatible endpoint — improve, fix, summarize, translate to/from Persian), **Alt+←** to go back, and new pages land in your face after saving instead of hiding in the sidebar.\n\n## For developers\n\nThe single file is now *built* from `src/` parts — styles, body, engine, and content live in separate files and `./build.sh` glues them together. Fork-friendly, diff-friendly, still one file to ship.\n\n```bash\ngit clone https://github.com/mehmannavaz/LumenDocumentation\ncd LumenDocumentation\n./build.sh          # produces Lumen_documentation.html\n```\n\n:::tip\nEverything is still one HTML file. `build.sh` just makes editing it humane.\n:::\n"
+    "content": "# What's New\n\n## v1.3.5 — Suggestion box tuning, curl bar + proxy fallback\n\nThree refinements from user feedback on the v1.3.4 suggestions.\n\n- **One ⇥ Tab title above the suggestion box.** The rows inside are plain text now — no key chips repeated on every row and no color change on the highlighted row.\n- **Tab cycles the rows.** The first Tab inserts the first suggestion; pressing Tab again swaps it for the second, then the third, then back — like autocomplete everywhere else. Esc (or clicking away) closes the box and keeps whatever was inserted.\n- **Curl blocks got a clean action bar.** ▶ Run and ⎘ Copy sit in a small bar above the command, and the Run button looks like a real button again. When a server blocks the browser request with no CORS, the request is retried through a public proxy and the response is shown with a *via proxy* note, instead of failing with a dead-end error.\n\n## v1.3.4 — RTL preview, suggestion list\n\nTwo upgrades from user feedback on the v1.3.3 suggestions.\n\n- **The preview is now right-to-left while you edit a Persian page.** The preview pane follows the direction of the page and its text, so what you see while writing is what the saved page renders — including the math, which stays a correct LTR island inside the RTL paragraph.\n- **Suggestions are a real list now, and every row starts with a ⇥ Tab chip.** One row for the pattern (Date/Time/curl as before), and when there is no pattern: word suggestions — a completion of what you are typing and a spelling fix (did you mean), drawn from a built-in dictionary plus the words of your own document. Move with ↑ and ↓, accept the highlighted row with Tab, dismiss with Esc, or click a row with the mouse.\n\n## v1.3.3 — Suggestions, minimal curl, RTL math fix\n\nThree corrections to v1.3.2, straight from user feedback.\n\n- **Auto-pattern is now a suggestion, not a rewrite.** Nothing changes your text on its own anymore. Type 12/1/01 and a small ghost hint appears at the caret: press **Tab** to accept it once (Date(12/1/01) is written), press **Esc** or keep typing to dismiss it. A wrapper you delete stays deleted — it only comes back if you accept the hint again. Works for times and for a line that starts with curl. The Settings toggle turns hints off entirely.\n- **Curl blocks are minimal now.** A curl block shows the command itself, one ▶ button, and after you run it one status line (200 · 640 ms · 0.7 KB) and the body. No converted-code dump, no header table, no explanatory paragraphs.\n- **Fixed: math scrambled inside Persian text.** Inline formulas render as a single LTR island inside the RTL paragraph, so E = mc² keeps its order — not mc2 E=. Applies to both the immediate and the lazy KaTeX render paths.\n\n## v1.3.2 — Auto-pattern, executable curl, direction Auto, encrypted-export fix\n\nFour changes from user feedback, plus a real bug fix in the encrypted export.\n\n- **Patterns are written into the text itself.** Type `12/1/01` in the editor and it becomes `Date(12/1/01)` in the source; `13:00` becomes `Time(13:00)`. The chip only exists because the wrapper is in the text — delete it and it renders plain. A new setting, *Auto-pattern while typing*, turns this off entirely, and it also fences a `curl` line into a runnable block.\n- **```curl blocks execute.** A curl command is converted to fetch code, shown next to a **Run** button that sends the request from your browser and prints status, headers, body and timing. CORS failures are explained as-is. Verified live against httpbin.org.\n- **Direction: Auto.** A third direction option where the interface stays LTR and every paragraph decides its own alignment — Persian/Arabic blocks render RTL, everything else LTR. Pages re-saved in Auto mode drop their old LTR/RTL pin.\n- **Fixed: the encrypted HTML export rejected the right password.** The gate page double-stringified its payload, so every password failed. Verified round-trip: export with a password, unlock with the same password.\n\n## v1.3.1 — Times in text, encrypted HTML-only, emoji picker, tour typing, image paste\n\nFive refinements shipped from user feedback.\n\n- **Times are recognised too — and both dates and times now look like badges.** `13:00`, `01:00AM`, `9 a.m.`, `12 noon`, `14:30:05` and every date format render as framed chips — `Time(13:00)` with a clock icon, `Date(12/10/26)` with a calendar icon — so you can see at a glance what was recognised. Click one for details; a time chip shows 24-hour, 12-hour and minutes-since-midnight forms.\n- **Encryption is HTML-only.** The encrypted export is the same single HTML file, fully encrypted with AES-GCM + PBKDF2; the only unencrypted part is the small gate that asks for the password, decrypts the rest and renders it. There is no separate JSON format — one file, one password.\n- **Paste images straight into the editor.** Copy a screenshot anywhere and press Ctrl+V in the editor: it is stored, compressed if large, and inserted as markdown at the cursor.\n- **A built-in emoji picker** on every icon field (page editor, new document, settings). Click 🙂 and search by word — “lock”, “book”, “chart” — instead of hunting for an emoji elsewhere.\n- **Tour walkthroughs are typeable.** The step counter is now an input: type a step number and press Enter to jump there (arrows and dots still work); `:::tour` also accepts a JSON body with a steps array.\n\n## v1.3.0 — Smart dates, data tables, formula box, encryption\n\nFour big features and one bug fix.\n\n- **The E key now edits the current page.** It used to always open a blank new page — a bug. Press [kbd:E] to edit what you are reading, [kbd:N] to start a new page.\n- **Dates in text are live.** Write 12/10/2026, 2026-12-09, 10 Dec 2026 or December 25, 2026 and Lumen recognises them — click one for the full value in every format, with the relative distance (today, in 3 days) and, for ambiguous ones like 12/10/2026, a one-click flip between D/M/Y and M/D/Y readings. Pick your default in Settings → Date format.\n- **Data tables.** A ```datatable code block with CSV becomes an interactive table: click headers to sort, type to filter rows, show/hide columns, read per-column stats (sum, average, min–max), see data bars on numeric cells, copy or download the result as CSV. Cells support Excel-style formulas — =C2*25, =SUM(C), =AVG(D), MIN/MAX/COUNT/STDEV — computed in the browser.\n- **A math formula box.** Press [kbd:Ctrl+M] inside the editor for a dialog with a live KaTeX preview, a symbol palette (fractions, integrals, matrices) and Insert-into-page.\n- **Password-protected exports.** Export → Encrypted HTML produces a single file encrypted with AES-GCM + PBKDF2 (310,000 iterations) that opens with a password prompt in any browser, no tools. The JSON backup can be encrypted the same way and re-imported with the password.\n\n## v1.2.1 — Polish pass\n\nA round of fixes for the rough edges on every screen. There is nothing new to learn — things simply work the way they look like they should.\n\n- **Shortcuts cannot fire behind a dialog.** Single-key shortcuts are paused while a dialog, a menu or the editor is open, and while you type in any field. [kbd:Esc] now closes only the top layer (a menu first, then the dialog under it, then the editor) instead of wiping everything that is open.\n- **A real shortcut list on [kbd:?].** The `?` key opens a keyboard-shortcuts dialog; the command palette keeps [kbd:⌘K].\n- **Unsaved changes are never lost silently.** As soon as you edit a page the editor shows a dot and the words *Unsaved changes*. It asks before you close it, switch to another page or leave the file, and [kbd:Ctrl+S] saves as before.\n- **Delete, restore and reset ask inside the app.** The browser's own confirmation box is blocked in embedded previews and iframes, which used to make *Delete page* do nothing. Every confirmation is now an in-app dialog that starts on **Cancel**, so pressing Enter never confirms a destructive action by accident.\n- **A tidier top bar.** The buttons are grouped (save and edit, navigate, share), the duplicate `</>` export button is gone, and on narrower screens the actions that no longer fit move into a **⋯ More** menu.\n- **Phones.** The sidebar is a drawer with a dimmed backdrop, the top bar has a search button, the editor switches between **Write** and **Preview** instead of stacking two tiny panes, and the formatting toolbar can be hidden to give the text more room.\n- **Search and outline.** The search dropdown lines up under the field (and under the whole top bar on phones) with a header that shows the number of results and a close button. Outline cards, images, tour dots and export options all work from the keyboard.\n- **Reading progress on every page.** The status bar shows how far you are even on pages without headings, and *Last visited* refers to your previous visit instead of always saying *just now*.\n- **Readable colours.** Muted text, accent-coloured text, status colours and the smallest labels meet a 4.5:1 contrast ratio on all five themes, and a custom accent colour automatically gets a readable text variant.\n- **Links that behave like links.** Sidebar entries, the on-page outline, heading anchors and the previous / next buttons are real links with visible focus states; wide tables scroll inside their own box instead of stretching the page.\n\n## v1.2 — Live HTML embeds & real saving\n\n- **Drop an `.html` file → get a live page, not code.** Dropping or uploading an HTML file into the editor now embeds it as a *running, sandboxed page* — with **↗ Open** (new tab) and **⬇ Save** buttons right above it. The page source stays one short `:::embed file://…` block, and exports carry the file inside them, so the embed keeps working in shared copies.\n- **Ctrl+S now actually saves.** Outside the editor, [kbd:Ctrl+S] — or the new 💾 top-bar button — downloads a fresh standalone copy of the whole documentation: engine, pages, media, everything. This works even where the browser's own \"save page\" fails (blob previews, iframes, embedded web-views), and it works **inside exported files too**, so readers can save their own copy with one click.\n- **Moving documentation = moving one file.** Every export is a complete, self-contained Lumen file. Email it, put it on a USB stick, host it on any static server — double-click and it runs.\n\n:::tip\nThe 💾 button stays visible in viewer mode. Hand an exported file to your readers: they can save their own copy even if they never touch a keyboard shortcut.\n:::\n\n## v1.1 — \"Make it just work\"\n\nv1.1 is the \"make it just work\" release: every bug from the v1.0 notes is fixed, the biggest wishes are built, and the file is now assembled from clean source parts.\n\n## Fixed\n\n- **Uploads no longer blow up storage.** Media files now live in IndexedDB (hundreds of MB) instead of localStorage (~5MB), and big images are automatically downscaled on upload. Old documents migrate automatically.\n- **⌘K arrow keys keep the selection in sight.** The palette (and search) now scroll the highlighted item into view instead of letting it leave the screen.\n- **Overlays have visible close buttons.** The command palette, search dropdown, and image zoom all show a ✕ now — no more hunting for the shortcut.\n- **Mermaid diagrams follow your theme** (light themes get light diagrams).\n- A stack of small ones: duplicate heading anchors, TOC listener leak, density toggle not resetting, `\"` in titles breaking attributes, imports leaving you on a stale page, exports corrupted by literal `<\/script>` in content.\n\n## New\n\n:::card-grid\n:::card 🔒 Viewer mode\nPress [kbd:V] to hide every editing control — perfect for handing the file to readers. They keep themes, search, and export; the editor disappears.\n:::\n:::card ⏱ Version history\nSnapshots are taken automatically before every destructive action (delete, import, reset, remote update). Press [kbd:H] to browse and restore.\n:::\n:::card ⬇ Update & Sync\nPoint Lumen at a GitHub repo (Settings → Update & Sync) and pull updated documentation straight into the browser — with an optional token for private repos.\n:::\n:::card ⬡ Flowcharts\nFour shapes, four directions, auto-organized. See [Custom Extensions](page://custom-extensions).\n:::\n:::card 📷 Walkthroughs\nClickable screenshot tours — show an app in work using only images.\n:::\n:::card 🌐 Offline mode\nCDN libraries are cached on first visit; after that the file works with no network at all. The status bar shows Online/Offline.\n:::\n:::\n\nAlso new: **accent color + custom CSS** in Settings, an optional **AI assist** (bring your own OpenAI-compatible endpoint — improve, fix, summarize, translate to/from Persian), **Alt+←** to go back, and new pages land in your face after saving instead of hiding in the sidebar.\n\n## For developers\n\nThe single file is now *built* from `src/` parts — styles, body, engine, and content live in separate files and `./build.sh` glues them together. Fork-friendly, diff-friendly, still one file to ship.\n\n```bash\ngit clone https://github.com/mehmannavaz/LumenDocumentation\ncd LumenDocumentation\n./build.sh          # produces Lumen_documentation.html\n```\n\n:::tip\nEverything is still one HTML file. `build.sh` just makes editing it humane.\n:::\n"
   },
   {
     "id": "theory-single-file",

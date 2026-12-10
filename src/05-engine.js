@@ -36,7 +36,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.4',
+      version: '1.3.5',
       author: '',
       icon: '✦',
     },
@@ -727,11 +727,15 @@ const Lumen = (() => {
   }
 
   function curlRunnerHtml(code) {
-    // v1.3.3 — simplified: the curl command itself, one ▶ Run button,
-    // and one quiet response line. No converted-code dump, no header table.
+    // v1.3.5 — a compact action bar above the command: ▶ Run and ⎘ Copy
+    // as real labelled buttons, the command below, response under it.
     const esc = encodeURIComponent(code);
     return `<div class="curl-runner" data-curl="${esc}">
-<pre><code class="hljs language-bash">${escapeHtml(code)}</code><button class="curl-run" type="button" title="Run this request">▶</button><button class="copy-btn" data-code="${esc}" title="Copy">⎘</button></pre>
+<div class="curl-bar">
+  <button class="curl-run" type="button">▶ Run</button>
+  <button class="copy-btn curl-copy" data-code="${esc}" type="button" title="Copy command">⎘ Copy</button>
+</div>
+<pre><code class="hljs language-bash">${escapeHtml(code)}</code></pre>
 <div class="curl-out" aria-live="polite"></div>
 </div>`;
   }
@@ -746,19 +750,32 @@ const Lumen = (() => {
       const run = async () => {
         const t0 = performance.now();
         out.innerHTML = '<div class="curl-out-run">…</div>';
-        try {
-          const fn = new Function('fetch', 'return (async () => {' + fetchCode + '\n;return res;\n})();');
-          const res = await fn(fetch);
-          const text = await res.text();
+        const show = (res, text, viaProxy) => {
           const ms = Math.round(performance.now() - t0);
           const ct = res.headers.get('content-type') || '';
           let body = text;
           if (ct.includes('json')) { try { body = JSON.stringify(JSON.parse(text), null, 2); } catch (e) {} }
           out.innerHTML =
-            '<div class="curl-status ' + (res.ok ? 'ok' : 'err') + '">' + res.status + ' ' + escapeHtml(res.statusText || '') + ' · ' + ms + ' ms · ' + (text.length / 1024).toFixed(1) + ' KB</div>' +
+            '<div class="curl-status ' + (res.ok ? 'ok' : 'err') + '">' + res.status + ' ' + escapeHtml(res.statusText || '') + ' · ' + ms + ' ms · ' + (text.length / 1024).toFixed(1) + ' KB' + (viaProxy ? ' · via proxy' : '') + '</div>' +
             '<pre class="curl-body">' + escapeHtml(body.slice(0, 2000)) + (body.length > 2000 ? '\n…' : '') + '</pre>';
+        };
+        try {
+          const fn = new Function('fetch', 'return (async () => {' + fetchCode + '\n;return res;\n})();');
+          const res = await fn(fetch);
+          show(res, await res.text(), false);
         } catch (e) {
-          out.innerHTML = '<div class="curl-status err">failed</div><pre class="curl-body">' + escapeHtml(String(e && e.message || e)) + '\n(cross-origin requests need CORS on the server)</pre>';
+          // CORS (or network) blocked the direct request — retry through a
+          // public proxy so the reader still sees a real response.
+          const url = (src.match(/https?:\/\/[^\s'"]+/) || [])[0];
+          if (url && /^https?:/.test(url)) {
+            try {
+              const res = await fetch('https://corsproxy.io/?url=' + encodeURIComponent(url));
+              show(res, await res.text(), true);
+              return;
+            } catch (e2) {}
+          }
+          const ms = Math.round(performance.now() - t0);
+          out.innerHTML = '<div class="curl-status err">failed · ' + ms + ' ms</div><pre class="curl-body">' + escapeHtml(String(e && e.message || e)) + '\n\nThe browser blocked this request (no CORS on the server) and the proxy fallback also failed — try an API with CORS enabled.</pre>';
         }
       };
       runner.querySelector('.curl-run').addEventListener('click', run);
@@ -3428,6 +3445,9 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   let apSuggestion = null;   // { start, end, insert, label }
   let apItems = [];          // [{ start, end, insert, label, kind, hint }]
   let apIndex = 0;           // highlighted row
+  let apApplied = -1;        // row already applied (Tab cycling); -1 = none
+  let apAnchor = null;       // where the last Tab inserted, so a second
+                             // Tab can SWAP that insert for the next row
 
   function computeAutoPattern() {
     if (state.settings.autoPattern === false) return null;
@@ -3523,13 +3543,15 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       }
     }
     apIndex = 0;
+    apApplied = -1; // nothing applied yet
     if (!apItems.length) { ghost.classList.remove('show'); ghost.innerHTML = ''; return; }
     // measure caret position for the suggestion list
     const mirror = buildCaretMirror(ta);
     const caret = mirror.caretPos(ta.selectionStart);
-    ghost.innerHTML = apItems.map((it, i) =>
-      '<button type="button" class="ap-item' + (i === apIndex ? ' sel' : '') + '" data-i="' + i + '">' +
-      '<span class="ap-tab">⇥ Tab</span><span class="ap-label">' + escapeHtml(it.label) + '</span>' +
+    // ONE ⇥ Tab title above the box — the rows themselves stay plain
+    ghost.innerHTML = '<div class="ap-title">⇥ Tab</div>' + apItems.map((it, i) =>
+      '<button type="button" class="ap-item" data-i="' + i + '">' +
+      '<span class="ap-label">' + escapeHtml(it.label) + '</span>' +
       (it.hint ? '<span class="ap-hint">' + escapeHtml(it.hint) + '</span>' : '') +
       '</button>').join('');
     ghost.querySelectorAll('.ap-item').forEach(btn => {
@@ -3576,6 +3598,14 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     const ta = $('#editorText');
     const s = apItems[apIndex];
     if (!s) return false;
+    let start = s.start, end = s.end;
+    // Tab cycling: if a previous Tab already inserted a row at the same
+    // spot, SWAP that text for this row instead of inserting again.
+    if (apAnchor && apAnchor.start === s.start && apAnchor.insert) {
+      ta.value = ta.value.slice(0, apAnchor.start) + apAnchor.insert + ta.value.slice(apAnchor.start + apAnchor.insert.length);
+      start = apAnchor.start;
+      end = start + apAnchor.insert.length; // remove the old insert
+    }
     if (s.kind === 'curl') {
       // fence the whole current line into a ```curl block
       const v = ta.value;
@@ -3584,22 +3614,28 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       const fenced = '```curl\n' + line.trim() + '\n```';
       ta.value = v.slice(0, s.start) + fenced + v.slice(lineEnd);
       ta.selectionStart = ta.selectionEnd = s.start + fenced.length;
+      apAnchor = null; // curl fence does not cycle
     } else {
       // wrap the token: replace [start,end) with the wrapper
       const v = ta.value;
-      ta.value = v.slice(0, s.start) + s.insert + v.slice(s.end);
-      ta.selectionStart = ta.selectionEnd = s.start + s.insert.length;
+      ta.value = v.slice(0, start) + s.insert + v.slice(end);
+      ta.selectionStart = ta.selectionEnd = start + s.insert.length;
+      apAnchor = { start, insert: s.insert };
     }
-    apSuggestion = null;
-    $('#apGhost').classList.remove('show');
+    apApplied = apIndex;
+    apIndex = (apIndex + 1) % apItems.length; // next Tab swaps to next row
     refreshEditorDirty();
     updateEditorPreview();
+    // keep the box open while cycling; close it when only one row existed
+    if (apItems.length < 2) { dismissAutoPattern(); }
     return true;
   }
 
   function dismissAutoPattern() {
     apSuggestion = null;
     apItems = [];
+    apApplied = -1;
+    apAnchor = null;
     const ghost = $('#apGhost');
     if (ghost) { ghost.classList.remove('show'); ghost.innerHTML = ''; }
   }
@@ -5221,7 +5257,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.4', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.5', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -5482,6 +5518,8 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   return {
     init,
     go,
+    closeEditor,
+    openEditor,
     goNext,
     goPrev,
     goBack,

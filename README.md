@@ -99,6 +99,11 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
 
+## v1.3.5 — Suggestion box tuning, curl bar + proxy fallback
+
+- **Suggestion box**: one ⇥ Tab title above the box, plain rows (no per-row chips, no selection color change); **Tab cycles** — 1st Tab inserts row 1, next Tab swaps it for row 2, Esc keeps the choice and closes.
+- **Curl runner**: ▶ Run / ⎘ Copy in a compact action bar above the command; CORS-blocked requests retry through a public proxy and show the response with a *via proxy* note.
+
 ## v1.3.4 — RTL preview, suggestion list
 
 - **RTL while editing**: the editor preview follows the page/text direction — Persian pages preview right-to-left with math still LTR-isolated.

@@ -2291,42 +2291,50 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
    v1.3.3 — SUGGESTION GHOST, MINIMAL CURL RUNNER, RTL MATH
    ============================================================ */
 
-/* suggestion list in the editor — every row leads with the Tab key icon */
+/* suggestion list in the editor — ONE ⇥ Tab title above the box;
+   rows are plain text, selection changes no colors (v1.3.5) */
 .editor-write { position: relative; }
 .ap-ghost {
   position: absolute; z-index: 30; display: none;
   background: var(--bg-elevated, #18181d);
   border: 1px solid var(--border, #2a2a30); border-radius: 8px;
   font-size: 12px; font-family: var(--mono, monospace);
-  padding: 2px; min-width: 140px; max-width: 300px;
+  padding: 2px 0 2px 0; min-width: 140px; max-width: 300px;
   box-shadow: 0 6px 18px rgba(0,0,0,.45);
 }
 .ap-ghost.show { display: block; }
+.ap-title {
+  color: var(--text-muted, #6e6e76); font-size: 11px;
+  padding: 3px 10px 2px; border-bottom: 1px solid var(--border, #2a2a30);
+  margin-bottom: 2px; letter-spacing: .4px;
+}
 .ap-item {
-  display: flex; align-items: center; gap: 8px; width: -moz-fit-content; width: fit-content; min-width: 100%;
+  display: flex; align-items: center; gap: 8px; width: 100%;
   background: none; border: 0; border-radius: 6px;
-  color: var(--text-body, #c7c7cc); padding: 4px 8px;
+  color: var(--text-body, #c7c7cc); padding: 4px 10px;
   font: inherit; text-align: start; cursor: pointer; white-space: nowrap;
 }
-.ap-item:hover, .ap-item.sel { background: var(--bg-hover, #1f1f26); color: var(--text, #fff); }
-.ap-item.sel .ap-label { color: var(--accent-bright, #f2d5b3); }
-.ap-tab {
-  color: var(--accent, #d4af7f); font-size: 11px;
-  border: 1px solid var(--border, #2a2a30); border-radius: 4px;
-  padding: 1px 5px; flex: none;
-}
+.ap-item:hover { background: var(--bg-hover, #1f1f26); }
 .ap-hint { color: var(--text-muted, #6e6e76); font-size: 11px; margin-inline-start: auto; flex: none; }
 
-/* minimal curl runner: command + one button + one response line */
-.curl-runner { margin: .6em 0; }
-.curl-runner pre { margin: 0; }
-.curl-run {
-  position: absolute; inset-inline-end: 44px; top: 6px;
-  background: transparent; color: var(--accent, #d4af7f);
-  border: 1px solid var(--border, #2a2a30); border-radius: 6px;
-  font-size: 12px; padding: 2px 10px; cursor: pointer;
+/* curl runner: an action bar (Run + Copy) above the command (v1.3.5) */
+.curl-runner { margin: .8em 0; }
+.curl-bar {
+  display: flex; gap: 8px; align-items: center;
+  margin-bottom: -1px; border: 1px solid var(--border, #2a2a30);
+  border-bottom: 0; border-radius: 8px 8px 0 0;
+  background: var(--bg-elevated, #18181d); padding: 6px 8px;
 }
-.curl-run:hover { background: var(--bg-hover, #1f1f26); }
+.curl-runner pre { margin: 0; border-radius: 0 0 8px 8px; }
+.curl-run, .curl-copy {
+  background: var(--bg-hover, #1f1f26); color: var(--text-body, #c7c7cc);
+  border: 1px solid var(--border, #2a2a30); border-radius: 6px;
+  font-size: 12px; padding: 3px 12px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  transition: color .15s, border-color .15s;
+}
+.curl-run:hover, .curl-copy:hover { color: var(--text, #fff); border-color: var(--border-strong, #3a3a42); }
+.curl-run:active { transform: translateY(1px); }
 .curl-out { font-size: 12px; margin-top: 2px; }
 .curl-out-run { opacity: .6; padding: 2px 0; }
 .curl-status { font-weight: 600; padding: 2px 0; }
