@@ -36,7 +36,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.2',
+      version: '1.3.3',
       author: '',
       icon: '✦',
     },
@@ -642,7 +642,9 @@ const Lumen = (() => {
       if (!item) return;
       try {
         const rendered = window.katex.renderToString(item.eq, { displayMode: item.display === 'true' || item.display === true, throwOnError: false });
-        el.outerHTML = rendered;
+        // v1.3.3 — LTR island so the bidi algorithm never reorders the
+        // formula run inside RTL paragraphs (E=mc² stays E=mc²).
+        el.outerHTML = rendered.replace(/(<span class="katex")/, '$1 dir="ltr"');
       } catch (e) {
         el.textContent = '[math error]';
       }
@@ -725,16 +727,12 @@ const Lumen = (() => {
   }
 
   function curlRunnerHtml(code) {
-    const fetchCode = curlToFetch(code);
+    // v1.3.3 — simplified: the curl command itself, one ▶ Run button,
+    // and one quiet response line. No converted-code dump, no header table.
     const esc = encodeURIComponent(code);
-    if (!fetchCode) {
-      return `<pre><code class="hljs language-bash">${escapeHtml(code)}</code><span class="code-lang">curl</span><button class="copy-btn" data-code="${esc}" title="Copy">⎘</button></pre>`;
-    }
     return `<div class="curl-runner" data-curl="${esc}">
-  <div class="curl-head"><span class="code-lang">curl → fetch</span><span class="curl-note">Converted automatically — Run sends the request from your browser</span></div>
-  <pre class="curl-src"><code class="hljs language-javascript">${escapeHtml(fetchCode)}</code></pre>
-  <div class="curl-actions"><button class="curl-run btn" type="button">▶ Run</button><button class="curl-copy copy-btn" data-code="${encodeURIComponent(fetchCode)}" title="Copy fetch code">⎘ Copy fetch</button></div>
-  <div class="curl-out" aria-live="polite"><div class="curl-out-idle">Response will appear here — status, headers, body and timing. CORS-blocked requests show the browser error as-is.</div></div>
+<pre><code class="hljs language-bash">${escapeHtml(code)}</code><button class="curl-run" type="button" title="Run this request">▶</button><button class="copy-btn" data-code="${esc}" title="Copy">⎘</button></pre>
+<div class="curl-out" aria-live="polite"></div>
 </div>`;
   }
 
@@ -747,27 +745,20 @@ const Lumen = (() => {
       const out = runner.querySelector('.curl-out');
       const run = async () => {
         const t0 = performance.now();
-        out.innerHTML = '<div class="curl-out-run">Running…</div>';
+        out.innerHTML = '<div class="curl-out-run">…</div>';
         try {
           const fn = new Function('fetch', 'return (async () => {' + fetchCode + '\n;return res;\n})();');
           const res = await fn(fetch);
           const text = await res.text();
           const ms = Math.round(performance.now() - t0);
-          const hdrs = [];
-          res.headers.forEach((v, k) => hdrs.push('<tr><th>' + escapeHtml(k) + '</th><td>' + escapeHtml(v) + '</td></tr>'));
           const ct = res.headers.get('content-type') || '';
-          const bodyHtml = ct.includes('json')
-            ? '<pre class="curl-body hljs">' + (() => { try { return escapeHtml(JSON.stringify(JSON.parse(text), null, 2)); } catch (e) { return escapeHtml(text); } })() + '</pre>'
-            : ct.startsWith('text/html')
-              ? '<pre class="curl-body">' + escapeHtml(text.slice(0, 4000)) + (text.length > 4000 ? '\n… (' + text.length + ' chars, truncated)' : '') + '</pre>'
-              : '<pre class="curl-body">' + escapeHtml(text.slice(0, 4000)) + '</pre>';
+          let body = text;
+          if (ct.includes('json')) { try { body = JSON.stringify(JSON.parse(text), null, 2); } catch (e) {} }
           out.innerHTML =
             '<div class="curl-status ' + (res.ok ? 'ok' : 'err') + '">' + res.status + ' ' + escapeHtml(res.statusText || '') + ' · ' + ms + ' ms · ' + (text.length / 1024).toFixed(1) + ' KB</div>' +
-            '<table class="curl-headers"><tbody>' + (hdrs.join('') || '<tr><th>headers</th><td>none exposed (CORS may hide them)</td></tr>') + '</tbody></table>' +
-            bodyHtml;
+            '<pre class="curl-body">' + escapeHtml(body.slice(0, 2000)) + (body.length > 2000 ? '\n…' : '') + '</pre>';
         } catch (e) {
-          const ms = Math.round(performance.now() - t0);
-          out.innerHTML = '<div class="curl-status err">Request failed · ' + ms + ' ms</div><pre class="curl-body">' + escapeHtml(String(e && e.message || e)) + '\n\nThis is usually CORS: the browser blocks cross-origin requests the server does not allow. Try the request from a server or an API with CORS enabled.</pre>';
+          out.innerHTML = '<div class="curl-status err">failed</div><pre class="curl-body">' + escapeHtml(String(e && e.message || e)) + '\n(cross-origin requests need CORS on the server)</pre>';
         }
       };
       runner.querySelector('.curl-run').addEventListener('click', run);
@@ -778,13 +769,17 @@ const Lumen = (() => {
     const processed = preprocessMarkdown(md);
     let html = marked.parse(processed);
     html = restoreMath(html);
+    // v1.3.3 — math inside RTL text must stay a single LTR island: the
+    // Unicode bidi algorithm otherwise reorders the Latin formula run
+    // (E=mc² read as 'mc2 E='). Isolate every KaTeX node.
+    html = html.replace(/(<span class="katex")/g, '$1 dir="ltr"');
     // Resolve file:// references to their stored data URLs (so the editor source stays short)
     html = resolveFileRefs(html);
     // Wide tables scroll inside their own wrapper instead of stretching the page
     html = html.replace(/(<table\b[\s\S]*?<\/table>)/g, '<div class="table-wrap">$1</div>');
     return window.DOMPurify ? DOMPurify.sanitize(html, {
       ADD_TAGS: ['div', 'span', 'audio', 'video', 'source', 'embed', 'figure', 'figcaption', 'iframe', 'details', 'summary'],
-      ADD_ATTR: ['class', 'data-page', 'data-code', 'data-spec', 'data-spec-url', 'data-endpoint', 'data-method', 'data-path', 'data-scheme', 'data-math-idx', 'data-display', 'data-tour', 'data-flow', 'data-slider', 'data-embed-id', 'data-embed-act', 'id', 'target', 'rel', 'aria-hidden', 'controls', 'src', 'srcdoc', 'type', 'width', 'height', 'style', 'sandbox', 'loading', 'allowfullscreen', 'referrerpolicy', 'open'],
+      ADD_ATTR: ['class', 'dir', 'data-page', 'data-code', 'data-spec', 'data-spec-url', 'data-endpoint', 'data-method', 'data-path', 'data-scheme', 'data-math-idx', 'data-display', 'data-tour', 'data-flow', 'data-slider', 'data-embed-id', 'data-embed-act', 'id', 'target', 'rel', 'aria-hidden', 'controls', 'src', 'srcdoc', 'type', 'width', 'height', 'style', 'sandbox', 'loading', 'allowfullscreen', 'referrerpolicy', 'open'],
     }) : html;
   }
 
@@ -3419,54 +3414,112 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if (editorIsDirty() && !(await confirmDiscardEdits('The changes to this page are not saved yet. Close the editor and lose them?'))) return;
     closeEditor(true);
   }
-  // ---- v1.3.2: auto-pattern — write Date()/Time()/curl into the source ----
-  // While typing, patterns recognized on the current line are rewritten
-  // IN THE TEXT: 12/1/01 → Date(12/1/01), 13:00 → Time(13:00), a line
-  // starting with curl → a ```curl fenced block. Delete the wrapper to
-  // undo; re-typing the pattern re-wraps (idempotent guards below).
-  function autoPatternPass() {
-    if (state.settings.autoPattern === false) return; // the setting
+  // ---- v1.3.3: auto-pattern as a SUGGESTION (autocomplete) ----
+  // When the caret sits right after a recognised pattern (a date, a time,
+  // or a line starting with `curl`), a ghost hint appears under the caret:
+  // Tab accepts it ONCE and writes the wrapper into the text; Esc or just
+  // typing on dismisses it. Nothing is ever rewritten automatically, so
+  // deleting a wrapper means it stays deleted.
+  let apSuggestion = null; // { start, end, insert, label }
+
+  function computeAutoPattern() {
+    if (state.settings.autoPattern === false) return null;
     const ta = $('#editorText');
     const pos = ta.selectionStart;
-    const before = ta.value;
-    // only lines near the cursor (paragraph around it)
-    const lineStart = before.lastIndexOf('\n', Math.max(0, pos - 1)) + 1;
-    const lineEndIdx = before.indexOf('\n', pos);
-    const lineEnd = lineEndIdx === -1 ? before.length : lineEndIdx;
-    const line = before.slice(lineStart, lineEnd);
-    let out = line;
-
-    // curl line → fenced block (only when the line starts with curl)
-    if (/^\s*curl\s/.test(line) && !/^\s*```/.test(line)) {
-      out = '```curl\n' + line.replace(/^\s*curl\s/, 'curl ') + '\n```';
+    if (pos !== ta.selectionEnd) return null; // selection active — no hint
+    const v = ta.value;
+    // the token immediately before the caret
+    const left = v.slice(0, pos);
+    const m = left.match(/([A-Za-z0-9/:\-.]+)(\s*)$/);
+    if (!m || !m[1]) return null;
+    const tok = m[1];
+    const start = pos - m[0].length;
+    // curl line suggestion: whole line starts with curl
+    const lineStart = left.lastIndexOf('\n') + 1;
+    const line = v.slice(lineStart, pos);
+    if (/^\s*curl\s/.test(line) && !/`/.test(line)) {
+      return { start: lineStart, end: v.indexOf('\n', pos) === -1 ? v.length : v.indexOf('\n', pos), insert: null, label: '```curl block ( runnable )', kind: 'curl' };
     }
+    // guard: code spans/fences, links, existing wrappers
+    if (/^(Date|Time)\(/.test(tok)) return null;
+    if (/https?:\/\//.test(tok)) return null;
+    if (!/[0-9]/.test(tok)) return null;
+    const hit = parseSmartDate(tok);
+    if (!hit) return null;
+    if (hit.timeOnly) return { start, end: pos, insert: 'Time(' + tok + ')', label: 'Time(' + tok + ')', kind: 'time' };
+    if (hit.date.getFullYear() > 1999 && hit.date.getFullYear() < 2100) return { start, end: pos, insert: 'Date(' + tok + ')', label: 'Date(' + tok + ')', kind: 'date' };
+    return null;
+  }
 
-    // Date(...) / Time(...) wrapping per token
-    if (!/```/.test(out)) {
-      const toks = out.split(/(\s+)/).map(tok => {
-        // skip already-wrapped, code, URLs, markdown structures
-        if (/^(Date|Time)\(/.test(tok)) return tok;
-        if (/^[@#>*\-\[!`_~|]/.test(tok)) return tok;
-        if (/https?:\/\//.test(tok)) return tok;
-        const bare = tok.replace(/^[({\["“'‘]+|[\s.,;:!?)"”'’]+$/g, '');
-        if (!/[0-9]/.test(bare)) return tok;
-        const hit = parseSmartDate(bare);
-        if (!hit) return tok;
-        if (hit.timeOnly) return 'Time(' + bare + ')' + tok.slice(tok.indexOf(bare) + bare.length);
-        if (hit.date.getFullYear() > 1999 && hit.date.getFullYear() < 2100) return 'Date(' + bare + ')' + tok.slice(tok.indexOf(bare) + bare.length);
-        return tok;
-      });
-      out = toks.join('');
-    }
+  function refreshAutoPattern() {
+    const ta = $('#editorText');
+    const ghost = $('#apGhost');
+    if (!ta || !ghost) return;
+    apSuggestion = computeAutoPattern();
+    if (!apSuggestion) { ghost.classList.remove('show'); return; }
+    // measure caret position for the ghost hint
+    const mirror = buildCaretMirror(ta);
+    const caret = mirror.caretPos(ta.selectionStart);
+    ghost.textContent = apSuggestion.label;
+    ghost.style.left = Math.min(caret.x, ta.clientWidth - 220) + 'px';
+    ghost.style.top = (caret.y + 20) + 'px';
+    ghost.classList.add('show');
+  }
 
-    if (out !== line) {
-      const next = before.slice(0, lineStart) + out + before.slice(lineEnd);
-      ta.value = next;
-      const delta = out.length - line.length;
-      ta.selectionStart = ta.selectionEnd = pos + delta;
-      refreshEditorDirty();
-      updateEditorPreview();
+  // caret x/y measured with a hidden mirror div that mimics the textarea
+  function buildCaretMirror(ta) {
+    let mirror = ta.__caretMirror;
+    if (!mirror) {
+      mirror = document.createElement('div');
+      mirror.style.cssText = 'position:absolute;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;top:0;left:0;overflow:hidden;pointer-events:none;';
+      document.body.appendChild(mirror);
+      ta.__caretMirror = mirror;
     }
+    const cs = getComputedStyle(ta);
+    ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingLeft', 'paddingRight', 'paddingBottom', 'width', 'borderWidth'].forEach(p => { try { mirror.style[p] = cs[p]; } catch (e) {} });
+    return {
+      caretPos: (caretIdx) => {
+        const v = ta.value;
+        mirror.textContent = v.slice(0, caretIdx).replace(/\n$/, '\n');
+        const marker = document.createElement('span');
+        marker.textContent = v.slice(caretIdx) ? v.slice(caretIdx, caretIdx + 1) : 'x';
+        mirror.appendChild(marker);
+        const taRect = ta.getBoundingClientRect();
+        const mRect = marker.getBoundingClientRect();
+        return { x: mRect.left - taRect.left, y: mRect.top - taRect.top };
+      }
+    };
+  }
+
+  function acceptAutoPattern() {
+    const ta = $('#editorText');
+    if (!apSuggestion) return false;
+    const s = apSuggestion;
+    if (s.kind === 'curl') {
+      // fence the whole current line into a ```curl block
+      const v = ta.value;
+      const lineEnd = s.end;
+      const line = v.slice(s.start, lineEnd);
+      const fenced = '```curl\n' + line.trim() + '\n```';
+      ta.value = v.slice(0, s.start) + fenced + v.slice(lineEnd);
+      ta.selectionStart = ta.selectionEnd = s.start + fenced.length;
+    } else {
+      // wrap the token: replace [start,end) with the wrapper
+      const v = ta.value;
+      ta.value = v.slice(0, s.start) + s.insert + v.slice(s.end);
+      ta.selectionStart = ta.selectionEnd = s.start + s.insert.length;
+    }
+    apSuggestion = null;
+    $('#apGhost').classList.remove('show');
+    refreshEditorDirty();
+    updateEditorPreview();
+    return true;
+  }
+
+  function dismissAutoPattern() {
+    apSuggestion = null;
+    const ghost = $('#apGhost');
+    if (ghost) ghost.classList.remove('show');
   }
 
   function updateEditorPreview() {
@@ -5079,7 +5132,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.2', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.3', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -5280,10 +5333,18 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     ['editorTitle', 'editorIcon', 'editorSection'].forEach(id => document.getElementById(id).addEventListener('input', refreshEditorDirty));
     editorText.addEventListener('input', refreshEditorDirty);
     // v1.3.2 — auto-pattern: rewrite recognized patterns in the source text
-    editorText.addEventListener('input', debounce(autoPatternPass, 650));
+    // v1.3.3 — pattern SUGGESTION: ghost hint + Tab to accept, Esc to dismiss.
+    // Nothing rewrites the text on its own; a wrapper deleted by the user
+    // never comes back unless they accept the hint again.
+    editorText.addEventListener('input', debounce(refreshAutoPattern, 350));
+    editorText.addEventListener('keyup', (e) => {
+      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) refreshAutoPattern();
+    });
+    editorText.addEventListener('click', () => refreshAutoPattern());
+    editorText.addEventListener('blur', () => setTimeout(dismissAutoPattern, 120));
     editorText.addEventListener('keydown', (e) => {
-      // Enter also triggers the pass immediately (line finished)
-      if (e.key === 'Enter') setTimeout(autoPatternPass, 30);
+      if (e.key === 'Tab' && apSuggestion) { e.preventDefault(); acceptAutoPattern(); }
+      else if (e.key === 'Escape' && apSuggestion) { dismissAutoPattern(); e.stopPropagation(); }
     });
     // Enter in the title moves on to the text instead of submitting nothing
     $('#editorTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); editorText.focus(); } });

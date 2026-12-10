@@ -99,6 +99,12 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
 
+## v1.3.3 — Suggestions, minimal curl, RTL math fix
+
+- **Auto-pattern became an autocomplete suggestion**: a ghost hint at the caret; **Tab** accepts once, **Esc** dismisses, nothing is ever rewritten automatically. Deleting a wrapper keeps it deleted. Hints also cover `Time(...)` and `curl` lines; the Settings toggle disables them.
+- **Curl blocks are minimal**: the command, one ▶ button, a status line and the body after running — no converted-code dump or header table.
+- **RTL math fixed**: KaTeX renders as an LTR `unicode-bidi: isolate` island inside RTL paragraphs, so `E = mc²` keeps its visual order on the Persian page (both render paths).
+
 ## v1.3.2 — Auto-pattern in the source text, executable curl, direction Auto
 
 - **Auto-pattern writes into the text**: typing `12/1/01` rewrites the source to `Date(12/1/01)` and `13:00` to `Time(13:00)`; chips exist only where the wrapper exists (delete it to render plain). Toggle in Settings → *Auto-pattern while typing*; a `curl` line becomes a fenced ```curl block.
