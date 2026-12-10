@@ -99,6 +99,11 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
 
+## v1.3.4 — RTL preview, suggestion list
+
+- **RTL while editing**: the editor preview follows the page/text direction — Persian pages preview right-to-left with math still LTR-isolated.
+- **Suggestion list**: every row leads with a ⇥ Tab chip; pattern row (Date/Time/curl) plus word rows — completion and spelling fix from a built-in dictionary plus the document's own words. ↑/↓ to move, Tab to accept, Esc to dismiss, clicking a row accepts.
+
 ## v1.3.3 — Suggestions, minimal curl, RTL math fix
 
 - **Auto-pattern became an autocomplete suggestion**: a ghost hint at the caret; **Tab** accepts once, **Esc** dismisses, nothing is ever rewritten automatically. Deleting a wrapper keeps it deleted. Hints also cover `Time(...)` and `curl` lines; the Settings toggle disables them.

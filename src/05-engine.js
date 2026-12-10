@@ -36,7 +36,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.3',
+      version: '1.3.4',
       author: '',
       icon: '✦',
     },
@@ -3420,7 +3420,14 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   // Tab accepts it ONCE and writes the wrapper into the text; Esc or just
   // typing on dismisses it. Nothing is ever rewritten automatically, so
   // deleting a wrapper means it stays deleted.
-  let apSuggestion = null; // { start, end, insert, label }
+  // v1.3.4 — a LIST of up to three suggestions under the caret, exactly
+  // like autocomplete: every row starts with a ⇥ Tab icon so it is obvious
+  // Tab triggers it. Row 1: the pattern (Date/Time wrapper or a ```curl
+  // fence). Rows 2–3: for words — completion of a word used elsewhere in
+  // this document, and a spelling fix when the word looks misspelled.
+  let apSuggestion = null;   // { start, end, insert, label }
+  let apItems = [];          // [{ start, end, insert, label, kind, hint }]
+  let apIndex = 0;           // highlighted row
 
   function computeAutoPattern() {
     if (state.settings.autoPattern === false) return null;
@@ -3451,19 +3458,93 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     return null;
   }
 
+  // ---- word suggestions (rows 2 and 3) ----
+  // The dictionary = a built-in list of common English + documentation
+  // words (weight 1) merged with every word of the current document
+  // (weight 3, so document words always outrank generic ones). Works even
+  // in a brand-new empty document.
+  const AP_WORDS = 'the,and,for,are,but,not,you,all,can,had,her,was,one,our,out,day,get,has,him,his,how,man,new,now,old,see,way,who,its,let,put,say,she,too,use,that,with,have,this,will,your,from,they,know,want,been,good,much,some,time,very,when,come,here,just,like,long,make,many,over,such,take,than,them,well,were,what,work,life,year,back,give,most,about,after,again,below,could,every,first,found,great,house,large,learn,never,other,place,point,right,small,sound,spell,still,study,their,there,these,thing,think,three,water,where,which,world,would,write,documentation,document,markdown,editor,preview,download,upload,settings,search,render,browser,language,persian,arabic,english,hebrew,urdu,chapter,title,content,section,theme,export,import,encrypted,password,version,release,feature,features,example,examples,note,warning,important,information,technology,computer,development,production,application,service,system,database,table,header,method,value,parameter,parameters,request,response,server,client,endpoint,deploy,build,update,create,delete,restore,bookmark,history,shortcut,keyboard,interface,sidebar,navigation,progress,offline,online,static,single,file,files,image,video,audio,media,chart,diagram,formula,mathematics,paragraph,paragraphs,heading,headings,link,links,external,internal,local,global,default,custom,basic,advanced,simple,complex,beautiful,quick,easy,powerful,modern,clean,clear,correct,complete,beautifully,properly,directly,automatically,together,because,before,after,between,without,within,should,would,could,people,different'.split(',');
+
+  function docDictionary() {
+    const v = $('#editorText').value;
+    const words = v.match(/[A-Za-z][A-Za-z'\u00C0-\u024F-]{1,}/g) || [];
+    const freq = {};
+    AP_WORDS.forEach(w => { freq[w] = 1; });
+    words.forEach(w => { const k = w.toLowerCase(); freq[k] = (freq[k] || 0) + 3; });
+    return freq;
+  }
+
+  // edit-distance ≤ 2 words from the dictionary, sized for tiny typos
+  function wordEditDistance(a, b) {
+    if (Math.abs(a.length - b.length) > 2) return 9;
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++)
+      for (let j = 1; j <= b.length; j++)
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  }
+
+  function computeWordSuggestions(tok, start) {
+    if (!/^[A-Za-z]{2,}$/.test(tok)) return [];
+    const lower = tok.toLowerCase();
+    const freq = docDictionary();
+    const cand = Object.keys(freq).filter(w => w !== lower && w.length >= 3);
+    if (!cand.length) return [];
+    const items = [];
+    // completions: the dictionary words the current word starts with,
+    // best first, at most two — they are rows 2 and 3
+    const compls = cand.filter(w => w.startsWith(lower) && w.length > lower.length)
+      .sort((a, b) => (freq[b] - freq[a]) || a.localeCompare(b)).slice(0, 2);
+    // spelling fix: close to a frequent dictionary word
+    const fix = cand.map(w => ({ w, d: wordEditDistance(lower, w), f: freq[w] }))
+      .filter(x => x.d > 0 && x.d <= (lower.length > 6 ? 2 : 1))
+      .sort((a, b) => (a.d - b.d) || (b.f - a.f) || a.w.localeCompare(b.w))[0];
+    compls.forEach(w => items.push({ start, end: start + tok.length, insert: w, label: w, kind: 'word', hint: 'complete' }));
+    if (fix && !compls.some(w => w === fix.w)) {
+      if (items.length < 3) items.push({ start, end: start + tok.length, insert: fix.w, label: fix.w, kind: 'word', hint: 'did you mean' });
+    }
+    return items.slice(0, 3);
+  }
+
   function refreshAutoPattern() {
     const ta = $('#editorText');
     const ghost = $('#apGhost');
     if (!ta || !ghost) return;
     apSuggestion = computeAutoPattern();
-    if (!apSuggestion) { ghost.classList.remove('show'); return; }
-    // measure caret position for the ghost hint
+    apItems = apSuggestion ? [apSuggestion] : [];
+    if (!apSuggestion) {
+      // no pattern at the caret — offer word rows instead
+      const pos = ta.selectionStart;
+      const left = ta.value.slice(0, pos);
+      const m = left.match(/([A-Za-z]{2,})$/);
+      if (m && state.settings.autoPattern !== false) {
+        apItems = computeWordSuggestions(m[1], pos - m[1].length);
+      }
+    }
+    apIndex = 0;
+    if (!apItems.length) { ghost.classList.remove('show'); ghost.innerHTML = ''; return; }
+    // measure caret position for the suggestion list
     const mirror = buildCaretMirror(ta);
     const caret = mirror.caretPos(ta.selectionStart);
-    ghost.textContent = apSuggestion.label;
-    ghost.style.left = Math.min(caret.x, ta.clientWidth - 220) + 'px';
+    ghost.innerHTML = apItems.map((it, i) =>
+      '<button type="button" class="ap-item' + (i === apIndex ? ' sel' : '') + '" data-i="' + i + '">' +
+      '<span class="ap-tab">⇥ Tab</span><span class="ap-label">' + escapeHtml(it.label) + '</span>' +
+      (it.hint ? '<span class="ap-hint">' + escapeHtml(it.hint) + '</span>' : '') +
+      '</button>').join('');
+    ghost.querySelectorAll('.ap-item').forEach(btn => {
+      btn.addEventListener('mousedown', (e) => { e.preventDefault(); apIndex = +btn.dataset.i; acceptAutoPattern(); });
+    });
+    ghost.style.left = Math.max(0, Math.min(caret.x, ta.clientWidth - 260)) + 'px';
     ghost.style.top = (caret.y + 20) + 'px';
     ghost.classList.add('show');
+  }
+
+  function apMove(delta) {
+    if (!apItems.length) return;
+    apIndex = (apIndex + delta + apItems.length) % apItems.length;
+    const ghost = $('#apGhost');
+    ghost.querySelectorAll('.ap-item').forEach((el, i) => el.classList.toggle('sel', i === apIndex));
   }
 
   // caret x/y measured with a hidden mirror div that mimics the textarea
@@ -3493,8 +3574,8 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
 
   function acceptAutoPattern() {
     const ta = $('#editorText');
-    if (!apSuggestion) return false;
-    const s = apSuggestion;
+    const s = apItems[apIndex];
+    if (!s) return false;
     if (s.kind === 'curl') {
       // fence the whole current line into a ```curl block
       const v = ta.value;
@@ -3518,13 +3599,21 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
 
   function dismissAutoPattern() {
     apSuggestion = null;
+    apItems = [];
     const ghost = $('#apGhost');
-    if (ghost) ghost.classList.remove('show');
+    if (ghost) { ghost.classList.remove('show'); ghost.innerHTML = ''; }
   }
 
   function updateEditorPreview() {
     const text = $('#editorText').value;
-    $('#editorPreview').innerHTML = renderMarkdown(text);
+    // v1.3.4 — the preview follows the direction of the text being edited:
+    // editing the Persian page shows the preview right-to-left, exactly
+    // like the saved page renders.
+    const prev = $('#editorPreview');
+    const edDir = (editingPageId && (state.pages.find(p => p.id === editingPageId) || {}).dir) ||
+      (state.settings.dir === 'auto' ? 'auto' : null) || detectDirection(text);
+    prev.setAttribute('dir', edDir === 'rtl' ? 'rtl' : (edDir === 'auto' ? 'auto' : 'ltr'));
+    prev.innerHTML = renderMarkdown(text);
     // Initialize sliders in preview
     $('#editorPreview').querySelectorAll('.slider').forEach(s => initializeSlider(s));
     // Walkthroughs + flowcharts + local embeds in preview
@@ -5132,7 +5221,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.3', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.4', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -5343,8 +5432,11 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     editorText.addEventListener('click', () => refreshAutoPattern());
     editorText.addEventListener('blur', () => setTimeout(dismissAutoPattern, 120));
     editorText.addEventListener('keydown', (e) => {
-      if (e.key === 'Tab' && apSuggestion) { e.preventDefault(); acceptAutoPattern(); }
-      else if (e.key === 'Escape' && apSuggestion) { dismissAutoPattern(); e.stopPropagation(); }
+      if ((e.key === 'Tab' || e.key === 'Escape') && apItems.length) e.preventDefault();
+      if (e.key === 'Tab' && apItems.length) acceptAutoPattern();
+      else if (e.key === 'Escape' && apItems.length) { dismissAutoPattern(); e.stopPropagation(); }
+      else if (e.key === 'ArrowDown' && apItems.length) { e.preventDefault(); apMove(1); }
+      else if (e.key === 'ArrowUp' && apItems.length) { e.preventDefault(); apMove(-1); }
     });
     // Enter in the title moves on to the text instead of submitting nothing
     $('#editorTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); editorText.focus(); } });

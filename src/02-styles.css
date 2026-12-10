@@ -2291,18 +2291,31 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
    v1.3.3 — SUGGESTION GHOST, MINIMAL CURL RUNNER, RTL MATH
    ============================================================ */
 
-/* ghost autocomplete hint in the editor */
+/* suggestion list in the editor — every row leads with the Tab key icon */
 .editor-write { position: relative; }
 .ap-ghost {
   position: absolute; z-index: 30; display: none;
-  background: var(--bg-elevated, #18181d); color: var(--text-muted, #6e6e76);
-  border: 1px solid var(--border, #2a2a30); border-radius: 6px;
+  background: var(--bg-elevated, #18181d);
+  border: 1px solid var(--border, #2a2a30); border-radius: 8px;
   font-size: 12px; font-family: var(--mono, monospace);
-  padding: 3px 8px; pointer-events: none; white-space: nowrap;
-  box-shadow: 0 4px 14px rgba(0,0,0,.4);
+  padding: 2px; min-width: 140px; max-width: 300px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.45);
 }
 .ap-ghost.show { display: block; }
-.ap-ghost::before { content: '⇥'; margin-inline-end: 6px; color: var(--accent, #d4af7f); }
+.ap-item {
+  display: flex; align-items: center; gap: 8px; width: -moz-fit-content; width: fit-content; min-width: 100%;
+  background: none; border: 0; border-radius: 6px;
+  color: var(--text-body, #c7c7cc); padding: 4px 8px;
+  font: inherit; text-align: start; cursor: pointer; white-space: nowrap;
+}
+.ap-item:hover, .ap-item.sel { background: var(--bg-hover, #1f1f26); color: var(--text, #fff); }
+.ap-item.sel .ap-label { color: var(--accent-bright, #f2d5b3); }
+.ap-tab {
+  color: var(--accent, #d4af7f); font-size: 11px;
+  border: 1px solid var(--border, #2a2a30); border-radius: 4px;
+  padding: 1px 5px; flex: none;
+}
+.ap-hint { color: var(--text-muted, #6e6e76); font-size: 11px; margin-inline-start: auto; flex: none; }
 
 /* minimal curl runner: command + one button + one response line */
 .curl-runner { margin: .6em 0; }
