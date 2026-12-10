@@ -32,7 +32,7 @@
 | Key | Action | Key | Action |
 |-----|--------|-----|--------|
 | ⌘K | Command palette | G | Outline grid |
-| ⌘S / Ctrl+S | Save — download a working copy | E | Edit / new page |
+| ⌘S / Ctrl+S | Save — download a working copy | E | Edit the current page |
 | ? | Keyboard shortcuts | / | Search |
 | / | Search | ? | Shortcut help |
 | J / K | Previous / next page | B | Bookmark |
@@ -98,6 +98,14 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 ## Screens
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
+
+## v1.3.0 — Smart dates, data tables, formula box, encryption
+
+- **E now edits the current page; N creates a new one** (E used to always open a blank page — fixed).
+- **Smart dates**: dates in page text (12/10/2026, 2026-12-09, 10 Dec 2026, December 25, 2026 …) are interactive — click for the full value, relative time, and a D/M ↔ M/D flip for ambiguous forms. Default is settable in Settings.
+- **Data tables**: ` ```datatable ` CSV blocks render as interactive tables — sort, filter, hide columns, per-column stats, data bars, CSV copy/download, and Excel-style formulas (`=C2*25`, `=SUM(C)`, `=AVG(D)`, `MIN/MAX/COUNT/STDEV`).
+- **Math formula box**: Ctrl+M in the editor opens a dialog with live KaTeX preview and a symbol palette.
+- **Password protection**: Export → Encrypted HTML (AES-GCM + PBKDF2, 310k iterations, gate page with password prompt — no tools needed); the JSON backup can be encrypted too and re-imported with the password.
 
 ## Fixes in v1.2.1
 

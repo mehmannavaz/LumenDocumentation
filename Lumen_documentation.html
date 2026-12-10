@@ -2101,6 +2101,141 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
   #toggleSidebar, #openSearchBtn, #moreBtn { min-width: 40px; min-height: 40px; }
 }
 .statusbar #openShortcutsBtn, #openShortcutsBtn { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; min-height: 28px; }
+
+/* ============================================================
+   v1.3 — SMART DATES, DATA TABLES, MATH BOX, PASSWORD MODAL
+   ============================================================ */
+
+/* --- smart dates --- */
+.smart-date {
+  border-bottom: 1px dashed color-mix(in srgb, var(--accent-text, var(--accent)) 65%, transparent);
+  cursor: help;
+  padding: 0 1px;
+  border-radius: 2px;
+}
+.smart-date:hover, .smart-date:focus-visible {
+  background: var(--accent-dim);
+  border-bottom-style: solid;
+  outline: none;
+}
+.date-popover {
+  position: absolute;
+  z-index: 620;
+  width: 300px;
+  background: var(--bg-2, #14171f);
+  color: var(--fg, #c7ccd6);
+  border: 1px solid var(--border, #262b36);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
+  padding: 14px 16px;
+  font-size: 13px;
+}
+.dp-head { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; opacity: .6; }
+.dp-long { font-size: 15px; font-weight: 600; margin: 2px 0 6px; }
+.dp-rel { color: var(--accent-text, var(--accent)); margin-bottom: 6px; font-weight: 600; }
+.dp-amb { font-size: 12px; opacity: .8; margin: 6px 0; padding: 8px 10px; background: color-mix(in srgb, var(--c-warning) 12%, transparent); border-radius: 6px; }
+.dp-table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.dp-table th, .dp-table td { text-align: left; padding: 4px 6px; font-size: 12.5px; border-bottom: 1px solid var(--border, #262b36); }
+.dp-table th { opacity: .55; font-weight: 500; width: 62px; }
+.dp-actions { display: flex; gap: 8px; margin-top: 8px; }
+.dp-btn {
+  flex: 1; padding: 7px 10px; font-size: 12.5px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border, #262b36); background: transparent; color: inherit;
+}
+.dp-btn:hover { border-color: var(--accent); background: var(--accent-dim); }
+
+/* --- data tables --- */
+.datatable { margin: 1.2em 0; }
+.dt-box { border: 1px solid var(--border, #262b36); border-radius: 10px; overflow: hidden; background: var(--bg-2, #14171f); }
+.dt-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; border-bottom: 1px solid var(--border, #262b36);
+  background: color-mix(in srgb, var(--fg, #c7ccd6) 3%, transparent);
+}
+.dt-count { font-size: 11.5px; opacity: .65; white-space: nowrap; }
+.dt-search {
+  flex: 1; min-width: 130px; max-width: 260px; padding: 6px 10px; font-size: 12.5px;
+  border-radius: 6px; border: 1px solid var(--border, #262b36);
+  background: var(--bg, #0b0d12); color: inherit; outline: none;
+}
+.dt-search:focus { border-color: var(--accent); }
+.dt-actions { display: flex; gap: 6px; margin-inline-start: auto; }
+.dt-btn {
+  padding: 6px 10px; font-size: 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border, #262b36); background: transparent; color: inherit;
+}
+.dt-btn:hover { border-color: var(--accent); background: var(--accent-dim); }
+.dt-cols-menu {
+  position: absolute; z-index: 60; margin-top: 4px; padding: 10px 12px; min-width: 180px;
+  background: var(--bg-2, #14171f); border: 1px solid var(--border, #262b36); border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .4); font-size: 12.5px;
+}
+.dt-cols-title { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .6; margin-bottom: 6px; }
+.dt-cols-item { display: flex; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
+.dt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dt-table th {
+  position: sticky; top: 0; text-align: start; padding: 9px 12px;
+  font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; opacity: .85;
+  background: color-mix(in srgb, var(--fg, #c7ccd6) 6%, transparent);
+  border-bottom: 1px solid var(--border, #262b36); cursor: pointer; user-select: none;
+  white-space: nowrap;
+}
+.dt-table th:hover { background: var(--accent-dim); }
+.dt-table td { padding: 8px 12px; border-bottom: 1px solid color-mix(in srgb, var(--border, #262b36) 55%, transparent); }
+.dt-table tbody tr:hover { background: color-mix(in srgb, var(--fg, #c7ccd6) 3.5%, transparent); }
+.dt-num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dt-date { cursor: pointer; border-bottom: 1px dashed color-mix(in srgb, var(--accent-text, var(--accent)) 60%, transparent); }
+.dt-table td[data-bar] { position: relative; }
+.dt-table td[data-bar]::after {
+  content: ''; position: absolute; inset-block: 3px; inset-inline-start: 12px;
+  height: 4px; width: calc(attr(data-bar) * 1%);
+  background: var(--accent-dim); border-radius: 2px; display: block;
+  max-width: calc(100% - 24px);
+}
+.dt-stats { display: flex; gap: 0; border-top: 1px solid var(--border, #262b36); flex-wrap: wrap; }
+.dt-stat {
+  flex: 1; min-width: 120px; padding: 8px 12px; font-size: 11.5px; opacity: .75;
+  border-inline-end: 1px solid var(--border, #262b36); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* --- math box --- */
+.math-symbols { display: flex; flex-wrap: wrap; gap: 4px; }
+.ms-btn {
+  min-width: 30px; padding: 4px 7px; font-size: 12.5px; border-radius: 5px; cursor: pointer;
+  border: 1px solid var(--border, #262b36); background: transparent; color: inherit;
+  font-family: 'JetBrains Mono', monospace;
+}
+.ms-btn:hover { border-color: var(--accent); background: var(--accent-dim); }
+.math-preview {
+  min-height: 84px; padding: 16px 14px; border: 1px dashed var(--border, #262b36); border-radius: 8px;
+  background: color-mix(in srgb, var(--fg, #c7ccd6) 3%, transparent);
+  overflow-x: auto; text-align: center; font-size: 15px;
+}
+.mp-empty, .mp-error { opacity: .6; font-size: 12.5px; }
+.mp-error { color: var(--c-danger); opacity: 1; }
+.pw-strength { font-size: 11.5px; margin-top: 8px; opacity: .8; min-height: 1.2em; }
+
+/* Export "new" tag */
+.export-tag {
+  font-size: 9.5px; text-transform: uppercase; letter-spacing: .08em;
+  padding: 2px 6px; border-radius: 4px; background: var(--accent-dim); color: var(--accent-text, var(--accent));
+  vertical-align: middle; margin-inline-start: 6px;
+}
+
+@media (max-width: 700px) {
+  .dt-bar { padding: 8px 10px; }
+  .dt-search { max-width: none; }
+  .dt-actions { margin-inline-start: 0; }
+  .date-popover { width: min(94vw, 300px); }
+  .dp-actions { flex-direction: column; }
+}
+
+/* print: interactive bits stay quiet */
+@media print {
+  .dt-bar, .date-popover { display: none !important; }
+  .smart-date { border-bottom: none; }
+  .dt-table td[data-bar]::after { display: none; }
+}
 </style>
 </head>
 <body>
@@ -2304,6 +2439,14 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
         <div class="setting-hint">Affects the entire interface direction. Per-page direction is preserved in content.</div>
       </div>
       <div class="setting-row">
+        <div class="setting-label"><span>Date format</span><span class="value" id="dateOrderVal">M/D/Y</span></div>
+        <div class="btn-row seg" role="group" aria-label="Date order for ambiguous dates">
+          <button class="btn" type="button" data-date-order="md" aria-pressed="false">M/D/Y (12/10/2026)</button>
+          <button class="btn" type="button" data-date-order="dm" aria-pressed="false">D/M/Y (10/12/2026)</button>
+        </div>
+        <div class="setting-hint">Dates like 12/10/2026 are ambiguous. Pick how Lumen should read them — click any highlighted date on a page to flip it once.</div>
+      </div>
+      <div class="setting-row">
         <div class="setting-label"><span>Density</span><span class="value" id="densityVal">comfortable</span></div>
         <div class="btn-row" role="group" aria-label="Density">
           <button class="btn" type="button" data-density="comfortable" aria-pressed="false">Comfortable</button>
@@ -2342,6 +2485,7 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
         <div class="btn-row">
           <button class="btn" id="exportJsonBtn" type="button">Export JSON</button>
           <button class="btn" id="importJsonBtn" type="button">Import JSON</button>
+          <button class="btn" id="exportJsonEncryptedBtn" type="button">🔒 Encrypted backup</button>
           <button class="btn" id="versionsOpenBtn" type="button">⏱ History</button>
           <button class="btn" id="resetBtn" type="button">Reset to defaults</button>
         </div>
@@ -2430,6 +2574,7 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
       <button class="tb-btn" type="button" data-fmt="hr" title="Horizontal rule" aria-label="Horizontal rule">―</button>
       <button class="tb-btn" type="button" data-fmt="table" title="Table" aria-label="Table">⊞</button>
       <button class="tb-btn" type="button" data-fmt="math" title="Math (LaTeX)" aria-label="Math">∑</button>
+      <button class="tb-btn" type="button" id="tbMathBox" title="Formula box — live preview + symbols (Ctrl+M)" aria-label="Formula box">𝑥̂</button>
     </div>
     <div class="toolbar-divider"></div>
     <div class="toolbar-group">
@@ -2495,6 +2640,10 @@ Write **markdown** here…"></textarea>
         </div>
       </div>
       <div class="setting-row">
+        <div class="export-option" id="exportOptionEncrypted" role="button" tabindex="0" aria-label="Export a password-protected HTML file">
+          <div class="export-option-title">🔒 Encrypted HTML <span class="export-tag">new</span></div>
+          <div class="export-option-desc">The same single HTML file, encrypted with a password (AES-GCM). Opens with a password prompt in any browser — no tools needed.</div>
+        </div>
         <div class="export-option" id="exportOptionMd" role="button" tabindex="0" aria-label="Export as a markdown zip">
           <div class="export-option-icon" aria-hidden="true">📄</div>
           <div class="export-option-text">
@@ -2608,6 +2757,70 @@ Write **markdown** here…"></textarea>
 <button class="hint" id="hintBtn" type="button" title="Keyboard shortcuts"><kbd>?</kbd> <span>Keyboard shortcuts</span></button>
 
 <!-- Hidden file input for import -->
+<!-- v1.3 MATH BOX -->
+<div class="modal-overlay" id="mathBoxOverlay" role="dialog" aria-modal="true" aria-label="Math formula box">
+  <div class="modal" style="max-width: 560px;">
+    <div class="modal-header">
+      <span class="modal-title">∑ Math formula box</span>
+      <button class="icon-btn" id="closeMathBox" type="button" aria-label="Close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="modal-body">
+      <textarea class="setting-input" id="mathBoxInput" rows="3" spellcheck="false" placeholder="\frac{a}{b}   ·   E = mc^2   ·   \sum_{i=1}^{n} i" aria-label="LaTeX formula" style="font-family:'JetBrains Mono',monospace;font-size:13px;resize:vertical;width:100%;"></textarea>
+      <div class="btn-row" style="justify-content: space-between; align-items: center; margin: 10px 0;">
+        <label class="setting-check" style="margin:0"><input type="checkbox" id="mathBoxDisplay"> Display mode ($$…$$)</label>
+        <div class="math-symbols" role="toolbar" aria-label="Symbol palette">
+          <button type="button" class="ms-btn" data-sym="\frac{a}{b}">a/b</button>
+          <button type="button" class="ms-btn" data-sym="x^{2}">x²</button>
+          <button type="button" class="ms-btn" data-sym="x_{i}">xᵢ</button>
+          <button type="button" class="ms-btn" data-sym="\sqrt{x}">√</button>
+          <button type="button" class="ms-btn" data-sym="\sum_{i=1}^{n}">Σ</button>
+          <button type="button" class="ms-btn" data-sym="\int_{a}^{b}">∫</button>
+          <button type="button" class="ms-btn" data-sym="\pi">π</button>
+          <button type="button" class="ms-btn" data-sym="\alpha \beta \gamma">αβγ</button>
+          <button type="button" class="ms-btn" data-sym="\approx">≈</button>
+          <button type="button" class="ms-btn" data-sym="\infty">∞</button>
+          <button type="button" class="ms-btn" data-sym="\leq">≤</button>
+          <button type="button" class="ms-btn" data-sym="\rightarrow">→</button>
+          <button type="button" class="ms-btn" data-sym="\pm">±</button>
+          <button type="button" class="ms-btn" data-sym="\vec{v}">v⃗</button>
+          <button type="button" class="ms-btn" data-sym="\partial">∂</button>
+          <button type="button" class="ms-btn" data-sym="\nabla">∇</button>
+          <button type="button" class="ms-btn" data-sym="\times">×</button>
+          <button type="button" class="ms-btn" data-sym="\cdot">·</button>
+          <button type="button" class="ms-btn" data-sym="\begin{pmatrix} a & b \\ c & d \end{pmatrix}">[a b; c d]</button>
+          <button type="button" class="ms-btn" data-sym="\text{}">text</button>
+        </div>
+      </div>
+      <div class="math-preview" id="mathBoxPreview" aria-live="polite"></div>
+      <div class="btn-row" style="margin-top: 12px;">
+        <button class="btn btn-primary" id="mathBoxInsert" type="button" data-autofocus>Insert into page</button>
+        <button class="btn" id="mathBoxHelp" type="button">Syntax help</button>
+      </div>
+      <div class="setting-hint">The preview renders as you type (KaTeX). Ctrl+M opens this box, Esc closes it. Formulas insert at the cursor in the editor.</div>
+    </div>
+  </div>
+</div>
+
+<!-- v1.3 PASSWORD -->
+<div class="modal-overlay" id="pwModal" role="dialog" aria-modal="true" aria-label="Password">
+  <div class="modal" style="max-width: 380px;">
+    <div class="modal-header">
+      <span class="modal-title" id="pwTitle">Password</span>
+      <button class="icon-btn" id="closePw" type="button" aria-label="Close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="password" class="setting-input" id="pwInput" placeholder="Password" autocomplete="off" aria-label="Password">
+      <input type="password" class="setting-input" id="pwConfirm" placeholder="Repeat password (for new passwords)" autocomplete="off" aria-label="Repeat password" style="margin-top: 8px; display: none;">
+      <div class="pw-strength" id="pwStrength" aria-live="polite"></div>
+      <div class="setting-hint" id="pwError" style="color: var(--c-danger); min-height: 1.2em;"></div>
+      <div class="btn-row" style="margin-top: 10px;">
+        <button class="btn btn-primary" id="pwOk" type="button">Unlock</button>
+        <button class="btn" id="pwCancel" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <input type="file" id="fileInput" multiple accept=".md,.markdown,.txt" style="display: none;">
 <input type="file" id="jsonInput" accept=".json" style="display: none;">
 <script>
@@ -2819,13 +3032,15 @@ const Lumen = (() => {
       accent: '',               // custom accent color ('' = theme default)
       customCss: '',            // user CSS applied on top of everything
       compressImages: true,     // downscale large images on upload
+      dateOrder: 'auto',        // D/M vs M/D for ambiguous dates like 12/10/2026
+      dates: true,              // recognise dates in page text (v1.3)
       sync: { repo: '', branch: 'main', path: 'lumen-data.json', token: '', auto: false },
       ai: { endpoint: '', model: '', key: '' },
     },
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.2.1',
+      version: '1.3.0',
       author: '',
       icon: '✦',
     },
@@ -3177,6 +3392,9 @@ const Lumen = (() => {
     renderer.code = (code, lang) => {
       if (lang === 'mermaid') {
         return `<div class="mermaid">${code}</div>`;
+      }
+      if (lang === 'datatable') {
+        return `<div class="datatable" data-csv="${encodeURIComponent(code)}"></div>`;
       }
       const language = lang && window.hljs && hljs.getLanguage(lang) ? lang : 'plaintext';
       try {
@@ -3647,6 +3865,14 @@ const Lumen = (() => {
     initializeTours($('#page'));
     initializeFlows($('#page'));
     initializeEmbeds($('#page'));
+
+    // v1.3 — smart dates in this page's text
+    enhanceDates($('#page .markdown'));
+    bindSmartDates($('#page .markdown'));
+    // v1.3 — interactive data tables (```datatable blocks)
+    $$('#page .datatable').forEach(dt => {
+      if (!dt.dataset.done) { initDataTable(dt, decodeURIComponent(dt.dataset.csv)); dt.dataset.done = '1'; }
+    });
 
     // Copy buttons
     $$('#page .copy-btn').forEach(btn => {
@@ -4607,6 +4833,12 @@ const Lumen = (() => {
     $('#dirVal').textContent = state.settings.dir.toUpperCase();
     $('#densityVal').textContent = state.settings.density;
     $('#fontSlider').value = state.settings.font;
+    // v1.3 — date order (D/M vs M/D) for ambiguous numeric dates
+    const dateOrder = state.settings.dateOrder === 'dm' ? 'dm' : 'md';
+    $$('[data-date-order]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dateOrder === dateOrder)));
+    const dOpts = $('#dateOrderVal');
+    if (dOpts) dOpts.textContent = dateOrder === 'dm' ? 'D/M/Y' : 'M/D/Y';
+
     // Segmented buttons show the active option (also for screen readers)
     $$('[data-dir]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dir === state.settings.dir)));
     $$('[data-density]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.density === state.settings.density)));
@@ -4733,6 +4965,16 @@ const Lumen = (() => {
     save();
   }
 
+  function setDateOrder(order) {
+    if (order !== 'dm' && order !== 'md') return;
+    state.settings.dateOrder = order;
+    save();
+    applySettings();
+    // re-render the current page so ambiguous dates adopt the new reading
+    if (state.currentPageId) renderPage(state.currentPageId);
+    toast('Ambiguous dates now read as ' + (order === 'dm' ? 'day/month (13/4/2026)' : 'month/day (4/13/2026)'));
+  }
+
   function setDensity(d) {
     state.settings.density = d;
     applySettings();
@@ -4816,8 +5058,8 @@ const Lumen = (() => {
   // -------- Export single standalone HTML --------
   // Produces a complete .html file with the user's pages + metadata embedded.
   // The exported file is a runnable Lumen instance — open it anywhere.
-  function exportSingleHTML() {
-    toast('Building standalone HTML…');
+  function exportSingleHTMLCore(quiet) {
+    if (!quiet) toast('Building standalone HTML…');
 
     // 1) Build a CLEAN clone of the current document (no transient UI state,
     //    no runtime-injected nodes) so the export is a pristine boot file.
@@ -4836,7 +5078,7 @@ const Lumen = (() => {
     const loading = clone.querySelector('#loading');
     if (loading) loading.classList.remove('hidden');
     // clear runtime-rendered content (it is rebuilt from the embedded pages)
-    ['page', 'sidebar', 'tocList', 'gridContainer', 'editorPreview', 'versionsList', 'cmdResults', 'searchResults', 'moreMenu', 'shortcutsBody', 'sectionList'].forEach(id => {
+    ['page', 'sidebar', 'tocList', 'gridContainer', 'editorPreview', 'versionsList', 'cmdResults', 'searchResults', 'moreMenu', 'shortcutsBody', 'sectionList', 'mathBoxInput', 'mathBoxPreview'].forEach(id => {
       const el = clone.querySelector('#' + id);
       if (el) el.innerHTML = '';
     });
@@ -4915,19 +5157,31 @@ const Lumen = (() => {
     newHtml = newHtml.replace(/<div class="loader-brand">[^<]*<\/div>/,
       '<div class="loader-brand">' + escapeHtml((state.doc.name || 'LUMEN').toUpperCase() + ' · DOCUMENTATION') + '<\/div>');
 
-    // 5) Trigger download
-    const blob = new Blob([newHtml], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = slugify(state.doc.name || 'documentation') + '.html';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    const kb = Math.round(newHtml.length / 1024);
-    toast('Exported standalone HTML (' + (kb > 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB') + ')');
+    // 5) Trigger download (skipped in the quiet path used by the encrypted export)
+    if (!quiet) {
+      const blob = new Blob([newHtml], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = slugify(state.doc.name || 'documentation') + '.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      const kb = Math.round(newHtml.length / 1024);
+      toast('Exported standalone HTML (' + (kb > 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB') + ')');
+    }
+    return newHtml;
   }
+
+  function exportSingleHTML() { return exportSingleHTMLCore(false); }
+
+  // Quiet builder for the encrypted export path (v1.3): identical markup,
+  // but without the toast and the download side effect.
+  function buildStandaloneHTML() {
+    return exportSingleHTMLCore(true);
+  }
+
 
   // -------- New document from scratch --------
   function openNewDocModal() {
@@ -5027,7 +5281,7 @@ const Lumen = (() => {
           icon: state.doc.icon || '📄',
           dir: state.settings.dir,
           layout: 'cover',
-          content: '# ' + (state.doc.name || 'Untitled') + '\n\nNo pages yet. Press E to create one.\n',
+          content: '# ' + (state.doc.name || 'Untitled') + '\n\nNo pages yet. Press N to create one.\n',
         });
         save();
         renderSidebar();
@@ -5073,6 +5327,755 @@ const Lumen = (() => {
       if (idx > 0) meta[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
     });
     return { meta, body: m[2] };
+  }
+
+
+  // ================================================================
+  // v1.3 — SMART DATES: recognise dates & times in page text and make
+  // them interactive. No external library; a hand-rolled parser covers
+  // the common formats people actually write in documentation.
+  // ================================================================
+  const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+
+  function parseSmartDate(s) {
+    // Returns { date: Date, matched: string, ambiguous?: 'dm'|'md', iso?: bool } or null
+    const str = String(s || '').trim();
+    if (!str || str.length < 6 || str.length > 44) return null;
+    const now = new Date();
+    let m;
+    // ISO first — unambiguous: 2026-12-09, 2026-12-09T14:30, 2026-12-09 14:30
+    m = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (m) {
+      if (+m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) return null;
+      const d = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+      if (d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) return null; // reject 2026-02-31
+      return { date: d, matched: str, iso: true };
+    }
+    // Numeric slash/dot formats: 12/10/2026, 12.10.2026, 12-10-2026
+    m = str.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})(?:[ ,]+(?:at\s+)?(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?)?$/i);
+    if (m) {
+      let a = +m[1], b = +m[2], y = +m[3];
+      if (y < 100) y += 2000;
+      if (a > 12 && b <= 12) return mk(a, b, y, 'dm');   // 13/4/2026 → day/month
+      if (b > 12 && a <= 12) return mk(a, b, y, 'md');   // 4/13/2026 → month/day
+      if (a > 12 && b > 12) return null;
+      // both <= 12: genuinely ambiguous (12/10/2026). Read it with the
+      // user's preferred order; remember the other reading for the popover.
+      const pref = state.settings.dateOrder === 'md' ? 'md' : state.settings.dateOrder === 'dm' ? 'dm' : 'md';
+      return mk(a, b, y, pref, pref === 'dm' ? 'md' : 'dm');
+    }
+    // 12/10/26 short year
+    m = str.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2})(?:\s+(\d{1,2}):(\d{2}))?$/);
+    if (m) {
+      let a = +m[1], b = +m[2];
+      const y = +m[3] + 2000;
+      if (a > 12 && b <= 12) return mk(a, b, y, 'dm');
+      if (b > 12 && a <= 12) return mk(a, b, y, 'md');
+      if (a > 12 && b > 12) return null;
+      const pref = state.settings.dateOrder === 'md' ? 'md' : state.settings.dateOrder === 'dm' ? 'dm' : 'md';
+      return mk(a, b, y, pref, pref === 'dm' ? 'md' : 'dm');
+    }
+    // Written forms: 10 Dec 2026 / Dec 10, 2026 / December 10 2026 (time optional)
+    // 'token' here still has the trailing comma from the sentence ("10 Dec 2026,")
+    // so both patterns allow an optional trailing comma.
+    m = str.match(/^(\d{1,2})\s+(?:of\s+)?([A-Za-z]{3,9})\.?,?\s+(\d{4}),?$/);
+    if (m) { const mo = MONTHS[m[2].slice(0, 3).toLowerCase()]; if (mo !== undefined) return mk(+m[1], mo + 1, +m[3]); }
+    m = str.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4}),?$/);
+    if (m) { const mo = MONTHS[m[1].slice(0, 3).toLowerCase()]; if (mo !== undefined) return mk(+m[2], mo + 1, +m[3]); }
+    // Time only: 14:30, 14:30:05, 2:30pm, 9 am
+    m = str.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?$/i);
+    if (m && !m[4]) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), +m[1] % 24, +m[2], +(m[3] || 0)); return { date: d, matched: str, timeOnly: true }; }
+    m = str.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+    if (m) { let h = +m[1] % 12; if (m[3].toLowerCase() === 'pm') h += 12; const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, +(m[2] || 0)); return { date: d, matched: str, timeOnly: true }; }
+    return null;
+
+    function mk(a, b, yy, kind, otherKind) {
+      // kind tells how the numbers were read: 'dm' → a=day b=month,
+      // 'md' → a=month b=day. otherKind is the alternative reading.
+      const dd = kind === 'md' ? b : a;
+      const mm = kind === 'md' ? a : b;
+      if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+      const d = new Date(yy, mm - 1, dd);
+      if (d.getMonth() !== mm - 1 || d.getDate() !== dd) return null;
+      const r = { date: d, matched: str };
+      if (otherKind) {
+        const dd2 = otherKind === 'md' ? b : a;
+        const mm2 = otherKind === 'md' ? a : b;
+        const d2 = new Date(yy, mm2 - 1, dd2);
+        r.ambiguous = true;
+        r.other = { date: d2, reading: otherKind === 'dm' ? 'D/M/Y' : 'M/D/Y' };
+      }
+      return r;
+    }
+  }
+
+  // Wrap recognised dates in a <time class="smart-date"> element with data-*
+  // attributes; a click opens a small popover with the full, unambiguous
+  // value in every useful form.
+  function enhanceDates(rootEl) {
+    if (!rootEl || !state.settings.dates) return;
+    const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
+    const touched = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      const parent = n.parentElement;
+      if (!parent || parent.closest('pre, code, a, button, .smart-date, .no-dates, script, style, textarea, .hljs, .katex')) continue;
+      if (!/[0-9]/.test(n.nodeValue)) continue;
+      touched.push(n);
+    }
+    // multiword date windows: also join 2–4 consecutive words so written
+    // forms ("10 Dec 2026", "December 25, 2026") are recognised as ONE date.
+    touched.forEach(node => {
+      const frag = document.createDocumentFragment();
+      const src = node.nodeValue;
+      const parts = src.split(/(\s+)/); // odd indexes are the separators
+      let i = 0;
+      while (i < parts.length) {
+        const tok = parts[i];
+        if (tok === undefined || /^\s*$/.test(tok)) {
+          if (tok !== undefined) frag.appendChild(document.createTextNode(tok));
+          i++;
+          continue;
+        }
+        let matched = false;
+        const maxWords = 4;
+        for (let w = maxWords; w >= 1 && !matched; w--) {
+          const need = i + (w - 1) * 2; // index of the w-th word
+          if (need >= parts.length) continue;
+          const words = [];
+          for (let k = 0; k < w; k++) words.push(parts[i + k * 2]);
+          const phrase = words.join(' ');
+          const clean = phrase.replace(/^[({["“'‘]+|[\s.,;:!?)"”'’]+$/g, '');
+          const hit = parseSmartDate(clean);
+          if (hit && !hit.timeOnly && hit.date.getFullYear() > 1999 && hit.date.getFullYear() < 2100) {
+            const iso = hit.date.getFullYear() + '-' + String(hit.date.getMonth() + 1).padStart(2, '0') + '-' + String(hit.date.getDate()).padStart(2, '0');
+            const span = document.createElement('time');
+            span.className = 'smart-date';
+            span.dateTime = iso;
+            span.textContent = phrase;
+            span.title = 'Date — click for details';
+            span.tabIndex = 0;
+            span.dataset.iso = iso;
+            if (hit.ambiguous) span.dataset.ambiguous = '1';
+            frag.appendChild(span);
+            i = need + 1; // move past the last word (its separator is the next index)
+            matched = true;
+          }
+        }
+        if (!matched) {
+          frag.appendChild(document.createTextNode(tok));
+          i++;
+        }
+      }
+      node.replaceWith(frag);
+    });
+  }
+
+  function formatDatePopover(iso) {
+    const d = new Date(iso + 'T00:00:00');
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const rel = relativeFromNow(d);
+    const pd = state.settings.dateOrder === 'md' ? (d.getMonth() + 1) + '/' + d.getDate() + '/' + d.getFullYear() : d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
+    return {
+      weekday: days[d.getDay()], long: months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(),
+      numeric: pd, iso: iso, rel,
+    };
+  }
+
+  function relativeFromNow(d) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const target = new Date(d); target.setHours(0, 0, 0, 0);
+    const diff = Math.round((target - today) / 86400000);
+    if (diff === 0) return 'today';
+    if (diff === 1) return 'tomorrow';
+    if (diff === -1) return 'yesterday';
+    if (diff > 1 && diff < 7) return 'in ' + diff + ' days';
+    if (diff < -1 && diff > -7) return Math.abs(diff) + ' days ago';
+    return null;
+  }
+
+  let datePopoverEl = null;
+  function closeDatePopover() {
+    if (datePopoverEl) { datePopoverEl.remove(); datePopoverEl = null; }
+    document.removeEventListener('click', dateOutsideClick);
+    document.removeEventListener('keydown', dateEsc);
+  }
+  function dateOutsideClick(e) { if (datePopoverEl && !e.target.closest('.date-popover')) closeDatePopover(); }
+  function dateEsc(e) { if (e.key === 'Escape') closeDatePopover(); }
+
+  function openDatePopover(el) {
+    closeDatePopover();
+    const info = formatDatePopover(el.dataset.iso);
+    const amb = el.dataset.ambiguous;
+
+    const rel = info.rel ? '<div class="dp-rel">' + escapeHtml(info.rel) + '</div>' : '';
+    const ambNote = amb ? '<div class="dp-amb">This date is written ambiguously (like 12/10/2026). Lumen reads it as <b>' + escapeHtml(info.iso) + '</b> — the other reading is one click away.</div>' : '';
+    datePopoverEl = document.createElement('div');
+    datePopoverEl.className = 'date-popover';
+    datePopoverEl.setAttribute('role', 'dialog');
+    datePopoverEl.innerHTML =
+      '<div class="dp-head">' + escapeHtml(info.weekday) + '</div>' +
+      '<div class="dp-long">' + escapeHtml(info.long) + '</div>' +
+      rel + ambNote +
+      '<table class="dp-table"><tbody>' +
+      '<tr><th>ISO</th><td>' + escapeHtml(info.iso) + '</td></tr>' +
+      '<tr><th>' + (state.settings.dateOrder === 'md' ? 'M/D/Y' : 'D/M/Y') + '</th><td>' + escapeHtml(info.numeric) + '</td></tr>' +
+      '</tbody></table>' +
+      '<div class="dp-actions"><button type="button" class="dp-btn" data-act="copy">Copy ISO date</button>' +
+      (amb ? '<button type="button" class="dp-btn" data-act="flip">Read as ' + (state.settings.dateOrder === 'md' ? 'D/M' : 'M/D') + '</button>' : '') +
+      '</div>';
+    document.body.appendChild(datePopoverEl);
+    const r = el.getBoundingClientRect();
+    const pw = 300;
+    let left = Math.min(Math.max(8, r.left + window.scrollX), document.documentElement.scrollWidth - pw - 8);
+    let top = r.bottom + window.scrollY + 6;
+    if (top + 240 > window.scrollY + window.innerHeight) top = r.top + window.scrollY - 246;
+    datePopoverEl.style.left = left + 'px';
+    datePopoverEl.style.top = top + 'px';
+    datePopoverEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dp-btn');
+      if (!btn) return;
+      e.stopPropagation();
+      if (btn.dataset.act === 'copy') { navigator.clipboard && navigator.clipboard.writeText(info.iso); toast('Copied ' + info.iso, '📅'); }
+      if (btn.dataset.act === 'flip') {
+        // swap month/day if both are <= 12 (a valid flip), else show a note
+        const p = el.dataset.iso.split('-');
+        const y2 = +p[0], m2 = +p[1], d2 = +p[2];
+        if (m2 <= 12 && d2 <= 12) {
+          const nd = new Date(y2, d2 - 1, m2);
+          el.dataset.iso = y2 + '-' + String(nd.getMonth() + 1).padStart(2, '0') + '-' + String(nd.getDate()).padStart(2, '0');
+          el.dataset.ambiguous = '';
+          delete el.dataset.ambiguous;
+          openDatePopover(el);
+        } else {
+          toast('The other reading of this date is not valid', '📅');
+        }
+      }
+    });
+    setTimeout(() => document.addEventListener('click', dateOutsideClick), 0);
+    document.addEventListener('keydown', dateEsc);
+  }
+
+  function bindSmartDates(rootEl) {
+    rootEl.querySelectorAll('.smart-date').forEach(el => {
+      el.addEventListener('click', () => openDatePopover(el));
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDatePopover(el); } });
+    });
+  }
+
+  // ================================================================
+  // v1.3 — DATA TABLES (```datatable CSV) : sortable, filterable,
+  // searchable, hideable columns, per-column stats, formulas
+  // (=A1+B2, =SUM(A), =AVG(B), MIN/MAX/COUNT), data bars, CSV
+  // copy/download, column resize, keyboard navigation. Pure JS.
+  // ================================================================
+  function initDataTable(wrapper, csvText) {
+    // Parse CSV (quoted fields, \t if no commas)
+    const rows = parseCSV(csvText.trim());
+    if (!rows.length) return;
+    const head = rows[0];
+    const body = rows.slice(1);
+    // helpers first (colType needs num; st needs colType) — declaration
+    // order matters because these are const arrow functions.
+    const colIndex = (letters) => { let n = 0; for (const ch of letters.toUpperCase()) { n = n * 26 + (ch.charCodeAt(0) - 64); } return n - 1; };
+    const colLetters = (i) => { let s = ''; i = +i + 1; while (i > 0) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; };
+    const round2 = (v) => Math.round(v * 100) / 100;
+    const num = (v) => { if (typeof v === 'number') return v; const s = String(v || '').replace(/[$€£,%\s]/g, ''); if (s === '' || isNaN(+s)) return null; return +s; };
+    function colType(rowsData, i) {
+      let nums = 0, dates = 0, total = 0;
+      rowsData.forEach(r => { const v = r[i]; if (v === undefined || v === '') return; total++; if (num(v) !== null) nums++; const d = parseSmartDate(String(v).replace(/^[({["]+|[\s.,)]+$/g, '')); if (d && !d.timeOnly) dates++; });
+      if (total && dates / total > 0.8) return 'date';
+      if (total && nums / total > 0.8) return 'num';
+      return 'text';
+    }
+    // formulas FIRST (so column typing sees their numeric results)
+    body.forEach((row, ri) => row.forEach((cell, i) => {
+      if (typeof cell === 'string' && cell.startsWith('=') && !cell.startsWith('==')) {
+        const v = evalCell(cell, ri);
+        row[i] = v === null ? cell : String(v);
+        row['__f' + i] = { formula: cell, value: String(v) };
+      }
+    }));
+
+    const st = {
+      sort: null,        // { col: index, dir: 'asc'|'desc' }
+      filter: '',
+      hidden: new Set(), // column indexes
+      types: head.map((_, i) => colType(body, i)),
+    };
+    // --- formulas: compute any cell that starts with '=' ---
+    function evalCell(expr, rowIdx) {
+      const cleaned = String(expr || '').replace(/^=/, '').trim();
+      if (!cleaned) return null;
+      // range functions: SUM(A) AVG(B) MIN(C) MAX(D) COUNT(E) over whole column,
+      // EXCLUDING the row that owns the formula (a Total row's =SUM(C) must not
+      // include its own cell — circular, and Excel does not allow it either).
+      let m = cleaned.match(/^(SUM|AVG|MIN|MAX|COUNT|STDEV)\(\s*([A-Za-z]+)\s*\)$/i);
+      if (m) {
+        const col = colIndex(m[2]);
+        if (col < 0) return '#REF!';
+        const nums = body.filter((r, ri) => ri !== rowIdx).map(r => num(r[col])).filter(v => v !== null && !isNaN(v));
+        if (!nums.length) return m[1].toUpperCase() === 'COUNT' ? 0 : '#DIV/0!';
+        switch (m[1].toUpperCase()) {
+          case 'SUM': return round2(nums.reduce((a, b) => a + b, 0));
+          case 'AVG': return round2(nums.reduce((a, b) => a + b, 0) / nums.length);
+          case 'MIN': return Math.min(...nums);
+          case 'MAX': return Math.max(...nums);
+          case 'COUNT': return nums.length;
+          case 'STDEV': if (nums.length < 2) return '#DIV/0!';
+            const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+            return round2(Math.sqrt(nums.reduce((a, b) => a + (b - avg) ** 2, 0) / (nums.length - 1)));
+        }
+      }
+      // cell refs & arithmetic: =A2*10, =(A1+A2)/2
+      let expr2 = cleaned.replace(/([A-Za-z]+)(\d+)/g, (mm, colL, rowN) => {
+        const ci = colIndex(colL);
+        const ri = parseInt(rowN) - 1; // A1 = first DATA row
+        if (ci < 0 || ri < 0 || ri >= body.length) return 'NaN';
+        const v = num(body[ri][ci]);
+        return v === null || isNaN(v) ? 'NaN' : String(v);
+      });
+      if (/[^0-9+\-*/(). %]/.test(expr2)) return null; // unknown function/text
+      try {
+        // eslint-disable-next-line no-new-func
+        const v = Function('"use strict";return (' + expr2 + ')')();
+        return (typeof v === 'number' && isFinite(v)) ? round2(v) : null;
+      } catch (e) { return '#ERR'; }
+    }
+    function render() {
+      const visCols = head.map((_, i) => i).filter(i => !st.hidden.has(i));
+      // filter + sort a copy
+      let data = body;
+      if (st.filter) {
+        const q = st.filter.toLowerCase();
+        data = data.filter(r => r.some(c => String(c).toLowerCase().includes(q)));
+      }
+      if (st.sort) {
+        const { col, dir } = st.sort;
+        const t = st.types[col];
+        const sign = dir === 'asc' ? 1 : -1;
+        const strip = (v) => String(v).replace(/^[({["]+|[\s.,)]+$/g, '');
+        data = data.slice().sort((a, b) => {
+          let x = a[col], y = b[col];
+          if (t === 'num') {
+            const nx = num(x), ny = num(y);
+            const px = nx === null || isNaN(nx) ? Infinity : nx;
+            const py = ny === null || isNaN(ny) ? Infinity : ny;
+            return (px === py ? 0 : px < py ? -1 : 1) * sign;
+          }
+          if (t === 'date') {
+            const dx = parseSmartDate(strip(x)), dy = parseSmartDate(strip(y));
+            if (dx && dy && !dx.timeOnly && !dy.timeOnly) return (dx.date - dy.date) * sign;
+            return strip(x).localeCompare(strip(y), undefined, { numeric: true }) * sign;
+          }
+          return String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' }) * sign;
+        });
+      }
+      // stats row per numeric column
+      const stats = visCols.map(i => {
+        if (st.types[i] !== 'num' || !body.length) return '';
+        const nums = body.map(r => num(r[i])).filter(v => v !== null && !isNaN(v));
+        if (!nums.length) return '';
+        const sum = nums.reduce((a, b) => a + b, 0);
+        const min = Math.min(...nums), max = Math.max(...nums);
+        return 'Σ ' + fmtNum(round2(sum)) + ' · avg ' + fmtNum(round2(sum / nums.length)) + ' · ' + fmtNum(min) + '–' + fmtNum(max);
+      });
+      const hasStats = stats.some(Boolean);
+      // build DOM
+      const table = document.createElement('table');
+      table.className = 'dt-table';
+      const colgroup = '<colgroup>' + visCols.map(i => '<col data-col="' + i + '">').join('') + '</colgroup>';
+      const thead = '<thead><tr>' + visCols.map(i => {
+        const sortable = true;
+        const arrow = st.sort && st.sort.col === i ? (st.sort.dir === 'asc' ? ' ▲' : ' ▼') : '';
+        return '<th data-col="' + i + '" data-type="' + st.types[i] + '" scope="col" tabindex="0" aria-sort="' + (st.sort && st.sort.col === i ? (st.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '">' +
+          '<span class="dt-th-label">' + escapeHtml(head[i]) + '</span><span class="dt-arrow">' + arrow + '</span></th>';
+      }).join('') + '</tr></thead>';
+      const tbody = '<tbody>' + data.map(r => '<tr>' + visCols.map(i => {
+        const v = r[i] === undefined ? '' : r[i];
+        let cls = '', attrs = '';
+        if (st.types[i] === 'num') {
+          const n = num(v);
+          if (n !== null && !isNaN(n)) {
+            const nums = body.map(x => num(x[i])).filter(x2 => x2 !== null && !isNaN(x2));
+            const min = Math.min(...nums), max = Math.max(...nums);
+            if (max > min) { const w = Math.round((n - min) / (max - min) * 100); attrs = ' data-bar="' + w + '"'; }
+          }
+          cls = 'dt-num';
+        } else if (st.types[i] === 'date') {
+          const iso = toISODate(v); if (iso) { cls = 'dt-date'; attrs = ' data-iso="' + iso + '"'; }
+        }
+        const formula = r['__f' + i] ? ' title="Formula: ' + escapeHtml(r['__f' + i].formula) + ' = ' + escapeHtml(r['__f' + i].value) + '"' : '';
+        return '<td class="' + cls + '"' + attrs + formula + '>' + escapeHtml(String(v)) + '</td>';
+      }).join('') + '</tr>').join('') + '</tbody>';
+      table.innerHTML = colgroup + thead + (hasStats ? '' : tbody) + (hasStats ? tbody : '');
+
+      const box = wrapper.querySelector('.dt-box') || document.createElement('div');
+      box.className = 'dt-box';
+      box.innerHTML = '';
+      // toolbar
+      const bar = document.createElement('div');
+      bar.className = 'dt-bar';
+      bar.innerHTML =
+        '<span class="dt-count">' + data.length + ' of ' + body.length + ' rows</span>' +
+        '<input class="dt-search" type="search" placeholder="Filter rows…" value="' + escapeHtml(st.filter) + '" aria-label="Filter table rows">' +
+        '<span class="dt-actions">' +
+        '<button type="button" class="dt-btn" data-act="cols">Columns</button>' +
+        '<button type="button" class="dt-btn" data-act="copy">Copy CSV</button>' +
+        '<button type="button" class="dt-btn" data-act="csv">Download CSV</button>' +
+        '</span>';
+      box.appendChild(bar);
+      // columns menu
+      const menu = document.createElement('div');
+      menu.className = 'dt-cols-menu';
+      menu.style.display = 'none';
+      menu.innerHTML = '<div class="dt-cols-title">Show columns</div>' + head.map((h, i) =>
+        '<label class="dt-cols-item"><input type="checkbox" data-col="' + i + '"' + (st.hidden.has(i) ? '' : ' checked') + '> ' + escapeHtml(h) + '</label>').join('');
+      box.appendChild(menu);
+      const scroll = document.createElement('div');
+      scroll.className = 'table-wrap';
+      scroll.appendChild(table);
+      box.appendChild(scroll);
+      if (hasStats) {
+        const foot = document.createElement('div');
+        foot.className = 'dt-stats';
+        foot.innerHTML = visCols.map(i => '<div class="dt-stat"' + (stats[i] ? '' : ' style="visibility:hidden"') + '>' + stats[i] + '</div>').join('');
+        box.appendChild(foot);
+      }
+      if (!wrapper.contains(box)) wrapper.appendChild(box);
+
+      // ---- events ----
+      table.querySelectorAll('th').forEach(th => {
+        const i = +th.dataset.col;
+        th.addEventListener('click', () => { toggleSort(i); });
+        th.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSort(i); } });
+      });
+      function toggleSort(i) {
+        if (st.sort && st.sort.col === i) { st.sort.dir = st.sort.dir === 'asc' ? 'desc' : (st.sort.dir === 'desc' ? null : 'asc'); if (!st.sort.dir) st.sort = null; else render(); if (!st.sort) render(); }
+        else { st.sort = { col: i, dir: 'asc' }; }
+        render();
+      }
+      // Filter input: re-render and then restore focus + caret so typing
+      // is never interrupted (the simplest correct approach).
+      const searchInput = bar.querySelector('.dt-search');
+      if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+          st.filter = e.target.value;
+          render();
+          const si = box.querySelector('.dt-search');
+          if (si) { si.focus(); si.setSelectionRange(si.value.length, si.value.length); }
+        });
+      }
+      bar.querySelector('[data-act="cols"]').addEventListener('click', (e) => { e.stopPropagation(); menu.style.display = menu.style.display === 'none' ? 'block' : 'none'; });
+      bar.querySelector('[data-act="copy"]').addEventListener('click', () => {
+        const csv = tableToCSV(table, visCols);
+        navigator.clipboard && navigator.clipboard.writeText(csv);
+        toast('Copied ' + (data.length) + ' rows as CSV', '📋');
+      });
+      bar.querySelector('[data-act="csv"]').addEventListener('click', () => {
+        const csv = tableToCSV(table, visCols);
+        downloadText(csv, 'table.csv', 'text/csv');
+        toast('Downloaded CSV', '⬇');
+      });
+      menu.querySelectorAll('input[type=checkbox]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const i = +cb.dataset.col;
+          if (cb.checked) st.hidden.delete(i); else st.hidden.add(i);
+          render();
+        });
+      });
+      // column resize via the <col> element edges is complex; keep simple:
+      // make tables horizontally scrollable (.table-wrap) and columns width:auto.
+      box.querySelectorAll('.dt-date').forEach(td => {
+        td.addEventListener('click', () => openDatePopover(td));
+      });
+    }
+    function toISODate(v) {
+      const d = parseSmartDate(String(v).replace(/^[({["]+|[\s.,)]+$/g, ''));
+      return d && !d.timeOnly ? (d.date.getFullYear() + '-' + String(d.date.getMonth() + 1).padStart(2, '0') + '-' + String(d.date.getDate()).padStart(2, '0')) : '';
+    }
+    render();
+  }
+
+  function parseCSV(text) {
+    // tab-separated if there is no comma at all
+    if (!text.includes(',')) return text.split('\n').filter(l => l.trim()).map(l => l.split('\t').map(c => c.trim()));
+    const rows = []; let row = []; let cur = ''; let q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else cur += c;
+    }
+    if (cur || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(r => r.some(c => String(c).trim() !== ''));
+  }
+
+  function tableToCSV(table, visCols) {
+    const lines = [];
+    table.querySelectorAll('tr').forEach(tr => {
+      const cells = [...tr.querySelectorAll('th, td')];
+      const vals = visCols ? visCols.map(i => { const c = cells[i] || cells[visCols.indexOf(i)]; return c ? c.textContent : ''; }) : cells.map(c => c.textContent);
+      lines.push(vals.map(v => { v = String(v).trim(); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','));
+    });
+    return lines.join('\n');
+  }
+
+  function downloadText(text, name, mime) {
+    const blob = new Blob([text], { type: mime + ';charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function fmtNum(v) { return Number(v).toLocaleString(); }
+
+  // ================================================================
+  // v1.3 — MATH FORMULA BOX: a dialog with a live KaTeX preview, a
+  // symbol palette and insert-to-editor. Opened from the editor toolbar
+  // (∑ long-press → replaced by Σ button) or ⌘M / Ctrl+M.
+  // ================================================================
+  let mathBoxOpen = false;
+  function openMathBox() {
+    if (!state || state.settings.viewMode) return;
+    const overlay = $('#mathBoxOverlay');
+    if (!overlay) return;
+    if (overlay.classList.contains('open')) { closeModal('mathBoxOverlay'); return; }
+    const ta = $('#editorText');
+    const sel = ta && document.activeElement === ta ? ta.value.substring(ta.selectionStart, ta.selectionEnd) : '';
+    $('#mathBoxInput').value = sel && /[\\^_{}]/.test(sel) ? sel : '';
+    openModal('mathBoxOverlay');
+    mathBoxOpen = true;
+    renderMathPreview();
+    setTimeout(() => $('#mathBoxInput').focus(), 60);
+  }
+  function renderMathPreview() {
+    const eq = $('#mathBoxInput').value;
+    const out = $('#mathBoxPreview');
+    if (!eq.trim()) { out.innerHTML = '<span class="mp-empty">Type a LaTeX formula — the preview renders as you type. Try \\frac{a}{b} or E=mc^2.</span>'; return; }
+    if (!window.katex) { ensureKatexLoaded().then(renderMathPreview); out.innerHTML = '<span class="mp-empty">Loading KaTeX…</span>'; return; }
+    try {
+      const display = $('#mathBoxDisplay').checked;
+      out.innerHTML = window.katex.renderToString(eq, { displayMode: display, throwOnError: true });
+    } catch (err) {
+      out.innerHTML = '<span class="mp-error"></span>';
+      const em = out.querySelector('.mp-error');
+      em.textContent = '⚠ ' + (err && err.message ? String(err.message).slice(0, 200) : 'Parse error');
+    }
+  }
+  function insertMathBox() {
+    const eq = $('#mathBoxInput').value.trim();
+    if (!eq) { toast('Type a formula first', '∑'); return; }
+    const display = $('#mathBoxDisplay').checked;
+    const ta = $('#editorText');
+    const snippet = display ? '$$\n' + eq + '\n$$' : '$' + eq + '$';
+    if (ta) {
+      const start = ta.selectionStart, end = ta.selectionEnd;
+      ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
+      ta.selectionStart = ta.selectionEnd = start + snippet.length;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    closeModal('mathBoxOverlay');
+    toast(display ? 'Inserted display formula' : 'Inserted inline formula', '∑');
+  }
+
+  // ================================================================
+  // v1.3 — PASSWORD PROTECTION: AES-GCM + PBKDF2 via the native
+  // WebCrypto API. The exported HTML (and the JSON backup) is
+  // encrypted with a password; the file itself contains only
+  // ciphertext + salt + iv. Opening it asks for the password, derives
+  // the same key and decrypts the embedded document in place.
+  // ================================================================
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  let cryptoKeyCache = null;
+
+  async function deriveKey(password, salt, iterations) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: iterations, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  // Chunked base64: spreading a 460KB typed array into String.fromCharCode
+  // overflows the call stack, so encode in 32KB slices.
+  function b64(buf) {
+    const bytes = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 32768) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    }
+    return btoa(s);
+  }
+  function unb64(s) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
+
+  async function encryptHTML(html, password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(password, salt, 310000);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(html));
+    // Payload format: JSON {v:1, salt, iv, iter, data} — self-describing.
+    const payload = JSON.stringify({ v: 1, alg: 'AES-GCM', kdf: 'PBKDF2-SHA256', iter: 310000, salt: b64(salt), iv: b64(iv), data: b64(ct) });
+    // Build a small gate page that decrypts the embedded payload and swaps
+    // the whole document in place, fully offline, no external code.
+    const gate = '<!DOCTYPE html>\n<!-- LUMEN ENCRYPTED DOCUMENT v1 -->\n' + gatePage(payload);
+    return gate;
+  }
+
+  function gatePage(payload) {
+    // A minimal self-contained unlock page. It decrypts the payload and
+    // document.write()s it, replacing itself with the real documentation.
+    const p = JSON.stringify(payload).replace(/<\x2fscript/gi, '<\\/script');
+    // NOTE: the inner script tags are split ('</scr'+'ipt>') so this engine code
+    // never terminates its own <script> block in the built single HTML file.
+    return `<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>🔒 Encrypted Lumen document</title>
+<style>
+:root{--bg:#0b0d12;--fg:#c7ccd6;--acc:#d4af7f;--err:#f87171;font-family:system-ui,sans-serif}
+body{background:var(--bg);color:var(--fg);display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
+.box{width:min(92vw,360px);text-align:center;padding:2rem}
+h1{font-size:1.1rem;font-weight:600;margin:0 0 .4rem}
+p{font-size:.85rem;opacity:.7;margin:0 0 1.4rem}
+input{width:100%;box-sizing:border-box;padding:.8rem .9rem;font-size:1rem;border-radius:8px;border:1px solid #333a46;background:#12151d;color:var(--fg);outline:none}
+input:focus{border-color:var(--acc)}
+button{width:100%;margin-top:.8rem;padding:.75rem;font-size:.95rem;border-radius:8px;border:0;background:var(--acc);color:#141008;font-weight:600;cursor:pointer}
+button:hover{filter:brightness(1.07)}
+.err{color:var(--err);font-size:.85rem;min-height:1.2em;margin-top:.7rem}
+.lock{font-size:2rem;margin-bottom:.6rem}
+</style></head><body><div class="box">
+<div class="lock">🔒</div>
+<h1>This document is password-protected</h1>
+<p>Enter the password to decrypt and open it. The content never leaves this file.</p>
+<input id="pw" type="password" placeholder="Password" autocomplete="current-password" autofocus>
+<button id="go">Unlock</button><div class="err" id="err"></div></div>
+<scr`+`ipt>
+var P = ${p};
+var KEY = null, tries = 0;
+function unb64(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0);});}
+function go(){
+  var pw = document.getElementById('pw').value;
+  var err = document.getElementById('err');
+  err.textContent = 'Decrypting…';
+  crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']).then(function(base){
+    return crypto.subtle.deriveKey({name:'PBKDF2', salt: unb64(P.salt), iterations: P.iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+  }).then(function(k){
+    KEY = k;
+    return crypto.subtle.decrypt({name:'AES-GCM', iv: unb64(P.iv)}, k, unb64(P.data));
+  }).then(function(pt){
+    var html = new TextDecoder().decode(pt);
+    document.open(); document.write(html); document.close();
+  }).catch(function(e){
+    tries++;
+    err.textContent = tries >= 2 ? 'Wrong password — attempts: ' + tries : 'Wrong password';
+    document.getElementById('pw').select();
+  });
+}
+document.getElementById('go').addEventListener('click', go);
+document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key === 'Enter') go(); });
+</scr`+`ipt></body></html>`;
+  }
+
+  // ---- Encrypted JSON backup ----
+  async function exportJSONEncrypted() {
+    const ok = await uiConfirm({
+      title: 'Export an encrypted backup?',
+      message: 'The JSON backup will be encrypted with a password (AES-GCM, PBKDF2, 310k iterations). If you lose the password the file cannot be recovered.',
+      okLabel: 'Continue',
+    });
+    if (!ok) return;
+    const pw = await promptPassword('Choose a password for the backup');
+    if (pw === null) return;
+    if (pw.length < 4) { toast('Password too short (4+ characters)', '⚠'); return; }
+    const data = { pages: state.pages, bookmarks: state.bookmarks, annotations: state.annotations, doc: state.doc, fileStore: fileStore, version: 1, exportedAt: new Date().toISOString() };
+    const json = JSON.stringify(data, null, 2);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(pw, salt, 310000);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(json));
+    const payload = { lumen: 1, alg: 'AES-GCM', kdf: 'PBKDF2-SHA256', iter: 310000, salt: b64(salt), iv: b64(iv), data: b64(ct) };
+    downloadText(JSON.stringify(payload, null, 2), 'lumen-backup-encrypted.json', 'application/json');
+    toast('Exported encrypted backup');
+  }
+
+  // ---- password prompt via a small dialog (never window.prompt) ----
+  let pwResolve = null;
+  let confirmRequiredForPw = false;
+  function promptPassword(title, confirm) {
+    const overlay = $('#pwModal');
+    if (!overlay) return Promise.resolve(null);
+    confirmRequiredForPw = !!confirm;
+    $('#pwTitle').textContent = title || 'Enter the password';
+    $('#pwInput').value = '';
+    $('#pwConfirm').value = '';
+    $('#pwConfirm').style.display = confirm ? 'block' : 'none';
+    $('#pwOk').textContent = confirm ? 'Set password & export' : 'Unlock';
+    $('#pwError').textContent = '';
+    $('#pwStrength').textContent = '';
+    $('#pwInput').oninput = confirm ? () => {
+      const v = $('#pwInput').value;
+      const bits = v.length >= 4 ? 1 : 0;
+      const mixed = /[a-z]/.test(v) && /[A-Z0-9!@#$%^&*()_+\-=]/.test(v) ? 1 : 0;
+      const len = v.length >= 10 ? 2 : v.length >= 6 ? 1 : 0;
+      const score = bits + mixed + len;
+      $('#pwStrength').textContent = v ? ('Strength: ' + (score >= 3 ? 'good' : score === 2 ? 'fair' : 'weak')) : '';
+    } : null;
+    openModal('pwModal');
+    setTimeout(() => $('#pwInput').focus(), 60);
+    return new Promise((resolve) => { pwResolve = resolve; });
+  }
+  function settlePassword(ok) {
+    const v = ok ? $('#pwInput').value : null;
+    if (ok && confirmRequiredForPw && v !== $('#pwConfirm').value) { $('#pwError').textContent = 'The passwords do not match'; return; }
+    closeModal('pwModal');
+    if (pwResolve) { pwResolve(v); pwResolve = null; }
+  }
+  async function importEncryptedJSON(file) {
+    try {
+      const payload = JSON.parse(await file.text());
+      if (!payload || payload.lumen !== 1 || !payload.data) { toast('Not an encrypted Lumen backup', '⚠'); return; }
+      const pw = await promptPassword('Password for this backup');
+      if (pw === null || pw === '') { toast('Cancelled'); return; }
+      const key = await deriveKey(pw, unb64(payload.salt), payload.iter || 310000);
+      let pt;
+      try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(payload.iv) }, key, unb64(payload.data)); }
+      catch (e) { toast('Wrong password', '⚠'); return; }
+      const data = JSON.parse(dec.decode(pt));
+      if (!data.pages) { toast('Decrypted, but no pages found', '⚠'); return; }
+      snapshot('Before encrypted import');
+      state.pages = data.pages;
+      state.bookmarks = data.bookmarks || [];
+      state.annotations = data.annotations || {};
+      if (data.doc) Object.assign(state.doc, data.doc);
+      applyDocSettings();
+      buildSearchIndex();
+      save();
+      renderSidebar();
+      go(state.pages[0] ? state.pages[0].id : null);
+      toast('Imported encrypted backup (' + state.pages.length + ' pages)');
+    } catch (err) { toast('Invalid encrypted file', '⚠'); }
+  }
+
+  // ---- Encrypt the exported standalone HTML ----
+  async function exportSingleHTMLSecure() {
+    const pw = await promptPassword('Password for the exported HTML file', true);
+    if (pw === null) return;
+    if (pw.length < 4) { toast('Password too short (4+ characters)', '⚠'); return; }
+    toast('Encrypting…', '🔒');
+    // build the plain HTML quietly (no download), then encrypt it
+    const html = await buildStandaloneHTML();
+    if (!html || typeof html !== 'string') { toast('Export failed', '⚠'); return; }
+    const out = await encryptHTML(html, pw);
+    const blob = new Blob([out], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = slugify(state.doc.name || 'documentation') + '-locked.html';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast('Exported encrypted HTML (' + Math.round(out.length / 1024) + ' KB, AES-GCM)', '🔒');
   }
 
   // -------- Editor --------
@@ -5200,6 +6203,12 @@ const Lumen = (() => {
     initializeTours($('#editorPreview'));
     initializeFlows($('#editorPreview'));
     initializeEmbeds($('#editorPreview'));
+    // v1.3 — data tables + smart dates inside the editor preview
+    $('#editorPreview').querySelectorAll('.datatable').forEach(dt => {
+      if (!dt.dataset.done) { initDataTable(dt, decodeURIComponent(dt.dataset.csv)); dt.dataset.done = '1'; }
+    });
+    enhanceDates($('#editorPreview .markdown') || $('#editorPreview'));
+    bindSmartDates($('#editorPreview'));
     // If KaTeX was not loaded at render time, math-placeholder elements exist — load KaTeX and render them
     const preview = $('#editorPreview');
     if (preview.querySelector('.math-placeholder')) {
@@ -5893,8 +6902,8 @@ const Lumen = (() => {
     { id: 'reading-mode', icon: '📖', label: 'Toggle reading mode', hint: 'R', run: () => toggleReadingMode() },
     { id: 'viewer-mode', icon: '🔒', label: 'Toggle viewer mode (hide editing)', hint: 'V', run: toggleViewMode },
     { id: 'history', icon: '⏱', label: 'Version history (snapshots)', hint: 'H', run: openVersions },
-    { id: 'new-page', icon: '✏️', label: 'New page (editor)', hint: 'E', editOnly: true, run: () => openEditor() },
-    { id: 'edit-page', icon: '📝', label: 'Edit current page', hint: '', editOnly: true, run: () => openEditor(state.currentPageId) },
+    { id: 'new-page', icon: '✏️', label: 'New page (editor)', hint: 'N', editOnly: true, run: () => openEditor() },
+    { id: 'edit-page', icon: '📝', label: 'Edit current page', hint: 'E', editOnly: true, run: () => openEditor(state.currentPageId) },
     { id: 'delete-page', icon: '🗑️', label: 'Delete current page', hint: '', editOnly: true, run: () => deletePage(state.currentPageId) },
     { id: 'grid', icon: '⊞', label: 'Grid view (all pages)', hint: 'G', run: openGrid },
     { id: 'export-html', icon: '📦', label: 'Export as single HTML', hint: '', run: exportSingleHTML },
@@ -6238,7 +7247,8 @@ const Lumen = (() => {
       { keys: ['P'], label: 'Print / save as PDF' },
     ] },
     { title: 'Edit', rows: [
-      { keys: ['E'], label: 'New page' },
+      { keys: ['E'], label: 'Edit the current page' },
+      { keys: ['N'], label: 'New page in the editor' },
       { keys: [MOD, 'S'], label: 'Save the page (inside the editor)' },
       { keys: [MOD, 'B'], label: 'Bold' },
       { keys: [MOD, 'I'], label: 'Italic' },
@@ -6274,6 +7284,7 @@ const Lumen = (() => {
   }
   // Close only the topmost layer; returns false when nothing was open
   function closeTopOverlay() {
+    if ($('#pwModal') && $('#pwModal').classList.contains('open')) { settlePassword(false); return true; }
     if ($('#confirmModal').classList.contains('open')) { settleConfirm(false); return true; }
     if ($('#moreMenu').classList.contains('open')) { toggleMoreMenu(false); return true; }
     const editor = $('#editorOverlay');
@@ -6305,6 +7316,13 @@ const Lumen = (() => {
     // download a fresh standalone copy of the whole file. This works even
     // where the browser's own “save page” fails (blob previews, iframes,
     // web-views) — and it is how readers of an exported file save a copy.
+    // Ctrl+M / ⌘M — math formula box (editor or not — it inserts into the editor)
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'm') {
+      e.preventDefault();
+      if ($('#editorOverlay').classList.contains('open')) openMathBox();
+      else { toast('Open the editor (E) to insert formulas', '∑'); }
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
       if ($('#editorOverlay').classList.contains('open')) saveEditorPage();
@@ -6347,8 +7365,10 @@ const Lumen = (() => {
     if (key === 'h') { e.preventDefault(); openVersions(); return; }
     // g — outline of all pages
     if (key === 'g') { e.preventDefault(); openGrid(); return; }
-    // e — editor (blocked in viewer mode)
-    if (key === 'e') { e.preventDefault(); openEditor(); return; }
+    // e — edit the CURRENT page (n makes a new page) — v1.3 bug fix
+    if (key === 'e') { e.preventDefault(); openEditor(state.currentPageId); return; }
+    // n — new page in the editor
+    if (key === 'n') { e.preventDefault(); openEditor(); return; }
     // b — bookmark
     if (key === 'b') { e.preventDefault(); toggleBookmark(state.currentPageId); return; }
     // p — print
@@ -6387,7 +7407,7 @@ const Lumen = (() => {
         icon: state.doc.icon || '📄',
         dir: state.settings.dir,
         layout: 'cover',
-        content: '# ' + (state.doc.name || 'Lumen') + '\n\nNo pages yet. Press E to create one.\n',
+        content: '# ' + (state.doc.name || 'Lumen') + '\n\nNo pages yet. Press N to create one.\n',
       }];
     }
     configureMarked();
@@ -6492,6 +7512,52 @@ const Lumen = (() => {
     if (aiClose) aiClose.addEventListener('click', () => closeModal('aiModal'));
     const aiModalEl = $('#aiModal');
     if (aiModalEl) aiModalEl.addEventListener('click', (e) => { if (e.target.id === 'aiModal') closeModal('aiModal'); });
+
+    // v1.3 — math formula box
+    const mbClose = $('#closeMathBox');
+    if (mbClose) mbClose.addEventListener('click', () => closeModal('mathBoxOverlay'));
+    const mbOverlay = $('#mathBoxOverlay');
+    if (mbOverlay) {
+      mbOverlay.addEventListener('click', (e) => { if (e.target.id === 'mathBoxOverlay') closeModal('mathBoxOverlay'); });
+      $('#mathBoxInput').addEventListener('input', debounce(renderMathPreview, 120));
+      $('#mathBoxDisplay').addEventListener('change', renderMathPreview);
+      $('#mathBoxInsert').addEventListener('click', insertMathBox);
+      $('#mathBoxHelp').addEventListener('click', () => {
+        $('#mathBoxInput').value = '\\frac{a+b}{c} \\cdot \\sum_{i=1}^{n} x_{i}^{2}';
+        renderMathPreview();
+      });
+      $('#mathBoxOverlay').querySelectorAll('.ms-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const ta = $('#mathBoxInput');
+          const s = ta.selectionStart, epos = ta.selectionEnd;
+          ta.value = ta.value.slice(0, s) + btn.dataset.sym + ta.value.slice(epos);
+          ta.focus(); ta.selectionStart = ta.selectionEnd = s + btn.dataset.sym.length;
+          renderMathPreview();
+        });
+      });
+    }
+    const tbMathBox = $('#tbMathBox');
+    if (tbMathBox) tbMathBox.addEventListener('click', () => openMathBox());
+
+    // v1.3 — password modal
+    const pwClose = $('#closePw');
+    if (pwClose) pwClose.addEventListener('click', () => settlePassword(false));
+    const pwOkBtn = $('#pwOk');
+    if (pwOkBtn) pwOkBtn.addEventListener('click', () => settlePassword(true));
+    const pwCancelBtn = $('#pwCancel');
+    if (pwCancelBtn) pwCancelBtn.addEventListener('click', () => settlePassword(false));
+    const pwOverlay = $('#pwModal');
+    if (pwOverlay) {
+      pwOverlay.addEventListener('click', (e) => { if (e.target.id === 'pwModal') settlePassword(false); });
+      $('#pwInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); settlePassword(true); } });
+    }
+    const jsonEncBtn = $('#exportJsonEncryptedBtn');
+    if (jsonEncBtn) jsonEncBtn.addEventListener('click', exportJSONEncrypted);
+    const encOpt = $('#exportOptionEncrypted');
+    if (encOpt) {
+      encOpt.addEventListener('click', () => { closeModal('exportModal'); exportSingleHTMLSecure(); });
+      encOpt.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closeModal('exportModal'); exportSingleHTMLSecure(); } });
+    }
     // Export menu + Save button (the Save button exports the standalone HTML)
     $('#exportBtn').addEventListener('click', () => openModal('exportModal'));
     const saveFileBtn = $('#saveFileBtn');
@@ -6535,6 +7601,7 @@ const Lumen = (() => {
       const text = await file.text();
       try {
         const data = JSON.parse(text);
+        if (data.lumen === 1 && data.data) { importEncryptedJSON(file); return; }
         if (data.pages) {
           snapshot('Before JSON import');
           state.pages = data.pages;
@@ -6570,7 +7637,7 @@ const Lumen = (() => {
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.2.1', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.0', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -6585,6 +7652,8 @@ const Lumen = (() => {
     $('#fontSlider').addEventListener('input', (e) => setFont(e.target.value));
     $$('[data-dir]').forEach(b => b.addEventListener('click', () => setDir(b.dataset.dir)));
     $$('[data-density]').forEach(b => b.addEventListener('click', () => setDensity(b.dataset.density)));
+    // v1.3 — date order buttons (D/M vs M/D)
+    $$('[data-date-order]').forEach(b => b.addEventListener('click', () => setDateOrder(b.dataset.dateOrder)));
 
     // Viewer mode toggle
     const tvm = $('#toggleViewMode');
@@ -6822,7 +7891,13 @@ const Lumen = (() => {
     toggleSidebar,
     toggleReadingMode,
     openSearch,
+    openMathBox,
+    insertMathBox,
+    promptPassword,
+    setDateOrder,
     uiConfirm,
+    exportSingleHTMLSecure,
+    exportJSONEncrypted,
     exportMarkdown,
     exportSingleHTML,
     exportJSON,
@@ -6848,7 +7923,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
   {
     "id": "cover",
     "title": "Lumen",
-    "subtitle": "A single-file static documentation engine · v1.2.1",
+    "subtitle": "A single-file static documentation engine · v1.3.0",
     "section": "Start",
     "icon": "✦",
     "tags": [
@@ -6880,7 +7955,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
       "changelog"
     ],
     "dir": "ltr",
-    "content": "# What's New\n\n## v1.2.1 — Polish pass\n\nA round of fixes for the rough edges on every screen. There is nothing new to learn — things simply work the way they look like they should.\n\n- **Shortcuts cannot fire behind a dialog.** Single-key shortcuts are paused while a dialog, a menu or the editor is open, and while you type in any field. [kbd:Esc] now closes only the top layer (a menu first, then the dialog under it, then the editor) instead of wiping everything that is open.\n- **A real shortcut list on [kbd:?].** The `?` key opens a keyboard-shortcuts dialog; the command palette keeps [kbd:⌘K].\n- **Unsaved changes are never lost silently.** As soon as you edit a page the editor shows a dot and the words *Unsaved changes*. It asks before you close it, switch to another page or leave the file, and [kbd:Ctrl+S] saves as before.\n- **Delete, restore and reset ask inside the app.** The browser's own confirmation box is blocked in embedded previews and iframes, which used to make *Delete page* do nothing. Every confirmation is now an in-app dialog that starts on **Cancel**, so pressing Enter never confirms a destructive action by accident.\n- **A tidier top bar.** The buttons are grouped (save and edit, navigate, share), the duplicate `</>` export button is gone, and on narrower screens the actions that no longer fit move into a **⋯ More** menu.\n- **Phones.** The sidebar is a drawer with a dimmed backdrop, the top bar has a search button, the editor switches between **Write** and **Preview** instead of stacking two tiny panes, and the formatting toolbar can be hidden to give the text more room.\n- **Search and outline.** The search dropdown lines up under the field (and under the whole top bar on phones) with a header that shows the number of results and a close button. Outline cards, images, tour dots and export options all work from the keyboard.\n- **Reading progress on every page.** The status bar shows how far you are even on pages without headings, and *Last visited* refers to your previous visit instead of always saying *just now*.\n- **Readable colours.** Muted text, accent-coloured text, status colours and the smallest labels meet a 4.5:1 contrast ratio on all five themes, and a custom accent colour automatically gets a readable text variant.\n- **Links that behave like links.** Sidebar entries, the on-page outline, heading anchors and the previous / next buttons are real links with visible focus states; wide tables scroll inside their own box instead of stretching the page.\n\n## v1.2 — Live HTML embeds & real saving\n\n- **Drop an `.html` file → get a live page, not code.** Dropping or uploading an HTML file into the editor now embeds it as a *running, sandboxed page* — with **↗ Open** (new tab) and **⬇ Save** buttons right above it. The page source stays one short `:::embed file://…` block, and exports carry the file inside them, so the embed keeps working in shared copies.\n- **Ctrl+S now actually saves.** Outside the editor, [kbd:Ctrl+S] — or the new 💾 top-bar button — downloads a fresh standalone copy of the whole documentation: engine, pages, media, everything. This works even where the browser's own \"save page\" fails (blob previews, iframes, embedded web-views), and it works **inside exported files too**, so readers can save their own copy with one click.\n- **Moving documentation = moving one file.** Every export is a complete, self-contained Lumen file. Email it, put it on a USB stick, host it on any static server — double-click and it runs.\n\n:::tip\nThe 💾 button stays visible in viewer mode. Hand an exported file to your readers: they can save their own copy even if they never touch a keyboard shortcut.\n:::\n\n## v1.1 — \"Make it just work\"\n\nv1.1 is the \"make it just work\" release: every bug from the v1.0 notes is fixed, the biggest wishes are built, and the file is now assembled from clean source parts.\n\n## Fixed\n\n- **Uploads no longer blow up storage.** Media files now live in IndexedDB (hundreds of MB) instead of localStorage (~5MB), and big images are automatically downscaled on upload. Old documents migrate automatically.\n- **⌘K arrow keys keep the selection in sight.** The palette (and search) now scroll the highlighted item into view instead of letting it leave the screen.\n- **Overlays have visible close buttons.** The command palette, search dropdown, and image zoom all show a ✕ now — no more hunting for the shortcut.\n- **Mermaid diagrams follow your theme** (light themes get light diagrams).\n- A stack of small ones: duplicate heading anchors, TOC listener leak, density toggle not resetting, `\"` in titles breaking attributes, imports leaving you on a stale page, exports corrupted by literal `<\/script>` in content.\n\n## New\n\n:::card-grid\n:::card 🔒 Viewer mode\nPress [kbd:V] to hide every editing control — perfect for handing the file to readers. They keep themes, search, and export; the editor disappears.\n:::\n:::card ⏱ Version history\nSnapshots are taken automatically before every destructive action (delete, import, reset, remote update). Press [kbd:H] to browse and restore.\n:::\n:::card ⬇ Update & Sync\nPoint Lumen at a GitHub repo (Settings → Update & Sync) and pull updated documentation straight into the browser — with an optional token for private repos.\n:::\n:::card ⬡ Flowcharts\nFour shapes, four directions, auto-organized. See [Custom Extensions](page://custom-extensions).\n:::\n:::card 📷 Walkthroughs\nClickable screenshot tours — show an app in work using only images.\n:::\n:::card 🌐 Offline mode\nCDN libraries are cached on first visit; after that the file works with no network at all. The status bar shows Online/Offline.\n:::\n:::\n\nAlso new: **accent color + custom CSS** in Settings, an optional **AI assist** (bring your own OpenAI-compatible endpoint — improve, fix, summarize, translate to/from Persian), **Alt+←** to go back, and new pages land in your face after saving instead of hiding in the sidebar.\n\n## For developers\n\nThe single file is now *built* from `src/` parts — styles, body, engine, and content live in separate files and `./build.sh` glues them together. Fork-friendly, diff-friendly, still one file to ship.\n\n```bash\ngit clone https://github.com/mehmannavaz/LumenDocumentation\ncd LumenDocumentation\n./build.sh          # produces Lumen_documentation.html\n```\n\n:::tip\nEverything is still one HTML file. `build.sh` just makes editing it humane.\n:::\n"
+    "content": "# What's New\n\n## v1.3.0 — Smart dates, data tables, formula box, encryption\n\nFour big features and one bug fix.\n\n- **The E key now edits the current page.** It used to always open a blank new page — a bug. Press [kbd:E] to edit what you are reading, [kbd:N] to start a new page.\n- **Dates in text are live.** Write 12/10/2026, 2026-12-09, 10 Dec 2026 or December 25, 2026 and Lumen recognises them — click one for the full value in every format, with the relative distance (today, in 3 days) and, for ambiguous ones like 12/10/2026, a one-click flip between D/M/Y and M/D/Y readings. Pick your default in Settings → Date format.\n- **Data tables.** A ```datatable code block with CSV becomes an interactive table: click headers to sort, type to filter rows, show/hide columns, read per-column stats (sum, average, min–max), see data bars on numeric cells, copy or download the result as CSV. Cells support Excel-style formulas — =C2*25, =SUM(C), =AVG(D), MIN/MAX/COUNT/STDEV — computed in the browser.\n- **A math formula box.** Press [kbd:Ctrl+M] inside the editor for a dialog with a live KaTeX preview, a symbol palette (fractions, integrals, matrices) and Insert-into-page.\n- **Password-protected exports.** Export → Encrypted HTML produces a single file encrypted with AES-GCM + PBKDF2 (310,000 iterations) that opens with a password prompt in any browser, no tools. The JSON backup can be encrypted the same way and re-imported with the password.\n\n## v1.2.1 — Polish pass\n\nA round of fixes for the rough edges on every screen. There is nothing new to learn — things simply work the way they look like they should.\n\n- **Shortcuts cannot fire behind a dialog.** Single-key shortcuts are paused while a dialog, a menu or the editor is open, and while you type in any field. [kbd:Esc] now closes only the top layer (a menu first, then the dialog under it, then the editor) instead of wiping everything that is open.\n- **A real shortcut list on [kbd:?].** The `?` key opens a keyboard-shortcuts dialog; the command palette keeps [kbd:⌘K].\n- **Unsaved changes are never lost silently.** As soon as you edit a page the editor shows a dot and the words *Unsaved changes*. It asks before you close it, switch to another page or leave the file, and [kbd:Ctrl+S] saves as before.\n- **Delete, restore and reset ask inside the app.** The browser's own confirmation box is blocked in embedded previews and iframes, which used to make *Delete page* do nothing. Every confirmation is now an in-app dialog that starts on **Cancel**, so pressing Enter never confirms a destructive action by accident.\n- **A tidier top bar.** The buttons are grouped (save and edit, navigate, share), the duplicate `</>` export button is gone, and on narrower screens the actions that no longer fit move into a **⋯ More** menu.\n- **Phones.** The sidebar is a drawer with a dimmed backdrop, the top bar has a search button, the editor switches between **Write** and **Preview** instead of stacking two tiny panes, and the formatting toolbar can be hidden to give the text more room.\n- **Search and outline.** The search dropdown lines up under the field (and under the whole top bar on phones) with a header that shows the number of results and a close button. Outline cards, images, tour dots and export options all work from the keyboard.\n- **Reading progress on every page.** The status bar shows how far you are even on pages without headings, and *Last visited* refers to your previous visit instead of always saying *just now*.\n- **Readable colours.** Muted text, accent-coloured text, status colours and the smallest labels meet a 4.5:1 contrast ratio on all five themes, and a custom accent colour automatically gets a readable text variant.\n- **Links that behave like links.** Sidebar entries, the on-page outline, heading anchors and the previous / next buttons are real links with visible focus states; wide tables scroll inside their own box instead of stretching the page.\n\n## v1.2 — Live HTML embeds & real saving\n\n- **Drop an `.html` file → get a live page, not code.** Dropping or uploading an HTML file into the editor now embeds it as a *running, sandboxed page* — with **↗ Open** (new tab) and **⬇ Save** buttons right above it. The page source stays one short `:::embed file://…` block, and exports carry the file inside them, so the embed keeps working in shared copies.\n- **Ctrl+S now actually saves.** Outside the editor, [kbd:Ctrl+S] — or the new 💾 top-bar button — downloads a fresh standalone copy of the whole documentation: engine, pages, media, everything. This works even where the browser's own \"save page\" fails (blob previews, iframes, embedded web-views), and it works **inside exported files too**, so readers can save their own copy with one click.\n- **Moving documentation = moving one file.** Every export is a complete, self-contained Lumen file. Email it, put it on a USB stick, host it on any static server — double-click and it runs.\n\n:::tip\nThe 💾 button stays visible in viewer mode. Hand an exported file to your readers: they can save their own copy even if they never touch a keyboard shortcut.\n:::\n\n## v1.1 — \"Make it just work\"\n\nv1.1 is the \"make it just work\" release: every bug from the v1.0 notes is fixed, the biggest wishes are built, and the file is now assembled from clean source parts.\n\n## Fixed\n\n- **Uploads no longer blow up storage.** Media files now live in IndexedDB (hundreds of MB) instead of localStorage (~5MB), and big images are automatically downscaled on upload. Old documents migrate automatically.\n- **⌘K arrow keys keep the selection in sight.** The palette (and search) now scroll the highlighted item into view instead of letting it leave the screen.\n- **Overlays have visible close buttons.** The command palette, search dropdown, and image zoom all show a ✕ now — no more hunting for the shortcut.\n- **Mermaid diagrams follow your theme** (light themes get light diagrams).\n- A stack of small ones: duplicate heading anchors, TOC listener leak, density toggle not resetting, `\"` in titles breaking attributes, imports leaving you on a stale page, exports corrupted by literal `<\/script>` in content.\n\n## New\n\n:::card-grid\n:::card 🔒 Viewer mode\nPress [kbd:V] to hide every editing control — perfect for handing the file to readers. They keep themes, search, and export; the editor disappears.\n:::\n:::card ⏱ Version history\nSnapshots are taken automatically before every destructive action (delete, import, reset, remote update). Press [kbd:H] to browse and restore.\n:::\n:::card ⬇ Update & Sync\nPoint Lumen at a GitHub repo (Settings → Update & Sync) and pull updated documentation straight into the browser — with an optional token for private repos.\n:::\n:::card ⬡ Flowcharts\nFour shapes, four directions, auto-organized. See [Custom Extensions](page://custom-extensions).\n:::\n:::card 📷 Walkthroughs\nClickable screenshot tours — show an app in work using only images.\n:::\n:::card 🌐 Offline mode\nCDN libraries are cached on first visit; after that the file works with no network at all. The status bar shows Online/Offline.\n:::\n:::\n\nAlso new: **accent color + custom CSS** in Settings, an optional **AI assist** (bring your own OpenAI-compatible endpoint — improve, fix, summarize, translate to/from Persian), **Alt+←** to go back, and new pages land in your face after saving instead of hiding in the sidebar.\n\n## For developers\n\nThe single file is now *built* from `src/` parts — styles, body, engine, and content live in separate files and `./build.sh` glues them together. Fork-friendly, diff-friendly, still one file to ship.\n\n```bash\ngit clone https://github.com/mehmannavaz/LumenDocumentation\ncd LumenDocumentation\n./build.sh          # produces Lumen_documentation.html\n```\n\n:::tip\nEverything is still one HTML file. `build.sh` just makes editing it humane.\n:::\n"
   },
   {
     "id": "theory-single-file",
@@ -6906,7 +7981,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
       "architecture"
     ],
     "dir": "ltr",
-    "content": "# Engine Architecture\n\nLumen is structured as a small IIFE-wrapped module with clear layers. There is no framework; the DOM is manipulated directly. The whole engine is about 1,500 lines of vanilla JavaScript.\n\n## Layers at a glance\n\n```mermaid\ngraph TD\n    A[State Layer<br/>pages, settings, bookmarks] --> B[Persistence Layer<br/>localStorage]\n    A --> C[Rendering Layer<br/>marked + custom extensions]\n    C --> D[DOM Layer<br/>sidebar, content, TOC, status]\n    E[Routing Layer<br/>hash-based] --> A\n    F[Input Layer<br/>keyboard, search, command palette] --> E\n    D --> G[Interaction Layer<br/>clicks, scrolls, anchors]\n    G --> E\n```\n\n## The state layer\n\nAll application state lives in a single `state` object inside the `Lumen` IIFE:\n\n- `pages` — array of `{ id, title, content, section, icon, tags, dir, subtitle }`\n- `currentPageId` — the currently-rendered page\n- `settings` — theme, font size, direction, density\n- `bookmarks` — array of page IDs the user starred\n- `annotations` — saved highlights and notes per page\n- `lastVisited` — timestamp per page for \"5m ago\" labels\n- `searchIndex` — prebuilt flat index for fast search\n\nThe state is the single source of truth. Every UI update reads from it; every user action writes to it. There is no two-way data binding, no virtual DOM, no reactivity system. When state changes, the relevant render function is called explicitly.\n\n## The rendering layer\n\nMarkdown goes through three transformations before reaching the DOM:\n\n### 1. Preprocess\n\nCustom syntaxes that marked does not understand are expanded to HTML *before* marked sees them:\n\n- `:::tip`, `:::info`, `:::warning`, `:::danger`, `:::quote` — callout boxes\n- `:::card-grid` with nested `:::card Title ... :::` — card layouts\n- `$$...$$` and `$...$` math delimiters are extracted and rendered with KaTeX\n- Code blocks and inline code are protected from math substitution\n\nPreprocessing happens with simple regex replacements. It is fragile by design — the patterns are tight enough that they will not match arbitrary user input.\n\n### 2. Parse\n\n`marked.js` converts the preprocessed markdown to HTML. A custom renderer overrides four methods:\n\n- `heading` — adds an `id` for anchor links\n- `link` — detects `page://` for internal links, adds `target=\"_blank\"` for external\n- `code` — uses `highlight.js` for syntax highlighting, adds a copy button and language label, handles `mermaid` blocks specially\n- `paragraph` — expands inline `[badge:type:label]` and `[kbd:keys]` shortcuts\n\n### 3. Sanitize\n\n`DOMPurify.sanitize` strips anything dangerous. The allow-list is permissive enough for documentation needs (divs, spans, classes, data attributes) but blocks scripts and event handlers.\n\nAfter sanitization, KaTeX renders math, Mermaid renders diagrams, and copy buttons get their click handlers attached.\n\n## The routing layer\n\nRouting is hash-based. Clicking a page sets `location.hash` to `#page-id`. The `hashchange` event triggers re-render. This means:\n\n- Deep links work: sharing `documentation.html#architecture` opens this page directly.\n- The back and forward buttons work.\n- There is no server round-trip — navigation is instant.\n\nFor on-page anchors, the hash takes the form `#page-id,heading-id`, and the engine smooth-scrolls to the heading after rendering.\n\n## The input layer\n\nEvery input — keyboard, mouse, search box, command palette — funnels into the same `go(pageId)` function. There is one way to navigate, and everything calls it. This makes the system predictable and easy to reason about.\n\nThe keyboard handler lives at the document level and routes by key:\n\n- [kbd:⌘K] opens the command palette\n- [kbd:/] focuses search\n- [kbd:j] / [kbd:k] go to previous / next page\n- [kbd:t] cycles themes\n- [kbd:s] / [kbd:o] toggle sidebar / on-page TOC\n- [kbd:r] toggles reading mode\n- [kbd:g] opens the grid outline\n- [kbd:e] opens the editor\n- [kbd:b] bookmarks the current page\n- [kbd:p] prints / saves as PDF\n\nThe full map is on the Keyboard Shortcuts page.\n\n:::tip\nPress [kbd:⌘K] right now to see the command palette — it is the single entry point to every action.\n:::\n"
+    "content": "# Engine Architecture\n\nLumen is structured as a small IIFE-wrapped module with clear layers. There is no framework; the DOM is manipulated directly. The whole engine is about 1,500 lines of vanilla JavaScript.\n\n## Layers at a glance\n\n```mermaid\ngraph TD\n    A[State Layer<br/>pages, settings, bookmarks] --> B[Persistence Layer<br/>localStorage]\n    A --> C[Rendering Layer<br/>marked + custom extensions]\n    C --> D[DOM Layer<br/>sidebar, content, TOC, status]\n    E[Routing Layer<br/>hash-based] --> A\n    F[Input Layer<br/>keyboard, search, command palette] --> E\n    D --> G[Interaction Layer<br/>clicks, scrolls, anchors]\n    G --> E\n```\n\n## The state layer\n\nAll application state lives in a single `state` object inside the `Lumen` IIFE:\n\n- `pages` — array of `{ id, title, content, section, icon, tags, dir, subtitle }`\n- `currentPageId` — the currently-rendered page\n- `settings` — theme, font size, direction, density\n- `bookmarks` — array of page IDs the user starred\n- `annotations` — saved highlights and notes per page\n- `lastVisited` — timestamp per page for \"5m ago\" labels\n- `searchIndex` — prebuilt flat index for fast search\n\nThe state is the single source of truth. Every UI update reads from it; every user action writes to it. There is no two-way data binding, no virtual DOM, no reactivity system. When state changes, the relevant render function is called explicitly.\n\n## The rendering layer\n\nMarkdown goes through three transformations before reaching the DOM:\n\n### 1. Preprocess\n\nCustom syntaxes that marked does not understand are expanded to HTML *before* marked sees them:\n\n- `:::tip`, `:::info`, `:::warning`, `:::danger`, `:::quote` — callout boxes\n- `:::card-grid` with nested `:::card Title ... :::` — card layouts\n- `$$...$$` and `$...$` math delimiters are extracted and rendered with KaTeX\n- Code blocks and inline code are protected from math substitution\n\nPreprocessing happens with simple regex replacements. It is fragile by design — the patterns are tight enough that they will not match arbitrary user input.\n\n### 2. Parse\n\n`marked.js` converts the preprocessed markdown to HTML. A custom renderer overrides four methods:\n\n- `heading` — adds an `id` for anchor links\n- `link` — detects `page://` for internal links, adds `target=\"_blank\"` for external\n- `code` — uses `highlight.js` for syntax highlighting, adds a copy button and language label, handles `mermaid` blocks specially\n- `paragraph` — expands inline `[badge:type:label]` and `[kbd:keys]` shortcuts\n\n### 3. Sanitize\n\n`DOMPurify.sanitize` strips anything dangerous. The allow-list is permissive enough for documentation needs (divs, spans, classes, data attributes) but blocks scripts and event handlers.\n\nAfter sanitization, KaTeX renders math, Mermaid renders diagrams, and copy buttons get their click handlers attached.\n\n## The routing layer\n\nRouting is hash-based. Clicking a page sets `location.hash` to `#page-id`. The `hashchange` event triggers re-render. This means:\n\n- Deep links work: sharing `documentation.html#architecture` opens this page directly.\n- The back and forward buttons work.\n- There is no server round-trip — navigation is instant.\n\nFor on-page anchors, the hash takes the form `#page-id,heading-id`, and the engine smooth-scrolls to the heading after rendering.\n\n## The input layer\n\nEvery input — keyboard, mouse, search box, command palette — funnels into the same `go(pageId)` function. There is one way to navigate, and everything calls it. This makes the system predictable and easy to reason about.\n\nThe keyboard handler lives at the document level and routes by key:\n\n- [kbd:⌘K] opens the command palette\n- [kbd:/] focuses search\n- [kbd:j] / [kbd:k] go to previous / next page\n- [kbd:t] cycles themes\n- [kbd:s] / [kbd:o] toggle sidebar / on-page TOC\n- [kbd:r] toggles reading mode\n- [kbd:g] opens the grid outline\n- [kbd:e] edits the current page, [kbd:n] starts a new one\n- [kbd:b] bookmarks the current page\n- [kbd:p] prints / saves as PDF\n\nThe full map is on the Keyboard Shortcuts page.\n\n:::tip\nPress [kbd:⌘K] right now to see the command palette — it is the single entry point to every action.\n:::\n"
   },
   {
     "id": "markdown-reference",
@@ -6972,7 +8047,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
       "shortcuts"
     ],
     "dir": "ltr",
-    "content": "# Keyboard Shortcuts\n\nLumen is designed to be drivable from the keyboard. Once you internalize these, you will navigate faster than with a mouse.\n\n## Navigation\n\n| Action | Shortcut |\n|--------|----------|\n| Open command palette | [kbd:⌘K] / [kbd:Ctrl+K] |\n| Focus search | [kbd:/] |\n| Previous page | [kbd:j] |\n| Next page | [kbd:k] |\n| Back (visit history) | [kbd:Alt+←] |\n| Scroll down | [kbd:↓] |\n| Scroll up | [kbd:↑] |\n| Back to top | (use scroll, or click the floating arrow) |\n| Open outline grid | [kbd:g] |\n\n## View\n\n| Action | Shortcut |\n|--------|----------|\n| Cycle theme | [kbd:t] |\n| Toggle sidebar | [kbd:s] |\n| Toggle on-page TOC | [kbd:o] |\n| Toggle reading mode | [kbd:r] |\n| Toggle viewer mode | [kbd:v] |\n| Bookmark current page | [kbd:b] |\n| Version history | [kbd:h] |\n\n## Editing\n\n| Action | Shortcut |\n|--------|----------|\n| Open editor (new page) | [kbd:e] |\n| Save the page (in editor) | [kbd:⌘S] / [kbd:Ctrl+S] |\n| Close the topmost dialog, menu or panel | [kbd:Esc] |\n\n## Saving & sharing\n\n| Action | Shortcut |\n|--------|----------|\n| Save this file — download a working copy of the whole documentation | [kbd:⌘S] / [kbd:Ctrl+S] (outside the editor) |\n| Same thing, with a mouse | the 💾 button in the top bar |\n\n:::tip\nCtrl+S works everywhere the file runs — including inside an exported copy. Where the browser's own “save page” fails (blob previews, iframes, web-views), this is the reliable way to save and move your documentation.\n:::\n\n## System\n\n| Action | Shortcut |\n|--------|----------|\n| Print / Save as PDF | [kbd:p] |\n| Keyboard shortcuts (this list) | [kbd:?] |\n\n## Command palette\n\nThe command palette ([kbd:⌘K]) is the swiss-army knife. From it you can:\n\n- Jump to any page by typing its title\n- Run any command (toggle theme, open editor, export, etc.)\n- See recently-visited pages\n\nType to filter. Use [kbd:↑] / [kbd:↓] to navigate results. Press [kbd:Enter] to run.\n\n:::tip\nIf you forget a shortcut, press [kbd:?] — it opens a list of every keyboard shortcut. The command palette ([kbd:⌘K]) shows the same shortcuts next to each action.\n:::\n\n## When you are in an input\n\nShortcuts that conflict with text entry (like [kbd:/], [kbd:j], [kbd:k]) are disabled while you are in the search box, the editor textarea or any other input, and while a dialog, a menu or the editor is open — so a key pressed while typing can never trigger an action behind it. Press [kbd:Esc] to close the topmost dialog and re-enable them.\n\n## Why keyboard-first\n\nDocumentation is read, not interacted with. A reader who is moving through pages should not need to leave the keyboard to reach for a mouse. The [kbd:j] / [kbd:k] convention (borrowed from Vim and many docs sites) lets you flip pages without breaking your reading flow.\n\nThe command palette exists for the moments when you do not remember the shortcut. It is a fallback, not the primary interface.\n"
+    "content": "# Keyboard Shortcuts\n\nLumen is designed to be drivable from the keyboard. Once you internalize these, you will navigate faster than with a mouse.\n\n## Navigation\n\n| Action | Shortcut |\n|--------|----------|\n| Open command palette | [kbd:⌘K] / [kbd:Ctrl+K] |\n| Focus search | [kbd:/] |\n| Previous page | [kbd:j] |\n| Next page | [kbd:k] |\n| Back (visit history) | [kbd:Alt+←] |\n| Scroll down | [kbd:↓] |\n| Scroll up | [kbd:↑] |\n| Back to top | (use scroll, or click the floating arrow) |\n| Open outline grid | [kbd:g] |\n\n## View\n\n| Action | Shortcut |\n|--------|----------|\n| Cycle theme | [kbd:t] |\n| Toggle sidebar | [kbd:s] |\n| Toggle on-page TOC | [kbd:o] |\n| Toggle reading mode | [kbd:r] |\n| Toggle viewer mode | [kbd:v] |\n| Bookmark current page | [kbd:b] |\n| Version history | [kbd:h] |\n\n## Editing\n\n| Action | Shortcut |\n|--------|----------|\n| Edit the current page | [kbd:e] |\n| New page (editor) | [kbd:n] |\n| Math formula box (in the editor) | [kbd:Ctrl+M] |\n| Save the page (in editor) | [kbd:⌘S] / [kbd:Ctrl+S] |\n| Close the topmost dialog, menu or panel | [kbd:Esc] |\n\n## Saving & sharing\n\n| Action | Shortcut |\n|--------|----------|\n| Save this file — download a working copy of the whole documentation | [kbd:⌘S] / [kbd:Ctrl+S] (outside the editor) |\n| Same thing, with a mouse | the 💾 button in the top bar |\n\n:::tip\nCtrl+S works everywhere the file runs — including inside an exported copy. Where the browser's own “save page” fails (blob previews, iframes, web-views), this is the reliable way to save and move your documentation.\n:::\n\n## System\n\n| Action | Shortcut |\n|--------|----------|\n| Print / Save as PDF | [kbd:p] |\n| Keyboard shortcuts (this list) | [kbd:?] |\n\n## Command palette\n\nThe command palette ([kbd:⌘K]) is the swiss-army knife. From it you can:\n\n- Jump to any page by typing its title\n- Run any command (toggle theme, open editor, export, etc.)\n- See recently-visited pages\n\nType to filter. Use [kbd:↑] / [kbd:↓] to navigate results. Press [kbd:Enter] to run.\n\n:::tip\nIf you forget a shortcut, press [kbd:?] — it opens a list of every keyboard shortcut. The command palette ([kbd:⌘K]) shows the same shortcuts next to each action.\n:::\n\n## When you are in an input\n\nShortcuts that conflict with text entry (like [kbd:/], [kbd:j], [kbd:k]) are disabled while you are in the search box, the editor textarea or any other input, and while a dialog, a menu or the editor is open — so a key pressed while typing can never trigger an action behind it. Press [kbd:Esc] to close the topmost dialog and re-enable them.\n\n## Why keyboard-first\n\nDocumentation is read, not interacted with. A reader who is moving through pages should not need to leave the keyboard to reach for a mouse. The [kbd:j] / [kbd:k] convention (borrowed from Vim and many docs sites) lets you flip pages without breaking your reading flow.\n\nThe command palette exists for the moments when you do not remember the shortcut. It is a fallback, not the primary interface.\n"
   },
   {
     "id": "search-command-palette",

@@ -200,6 +200,14 @@
         <div class="setting-hint">Affects the entire interface direction. Per-page direction is preserved in content.</div>
       </div>
       <div class="setting-row">
+        <div class="setting-label"><span>Date format</span><span class="value" id="dateOrderVal">M/D/Y</span></div>
+        <div class="btn-row seg" role="group" aria-label="Date order for ambiguous dates">
+          <button class="btn" type="button" data-date-order="md" aria-pressed="false">M/D/Y (12/10/2026)</button>
+          <button class="btn" type="button" data-date-order="dm" aria-pressed="false">D/M/Y (10/12/2026)</button>
+        </div>
+        <div class="setting-hint">Dates like 12/10/2026 are ambiguous. Pick how Lumen should read them — click any highlighted date on a page to flip it once.</div>
+      </div>
+      <div class="setting-row">
         <div class="setting-label"><span>Density</span><span class="value" id="densityVal">comfortable</span></div>
         <div class="btn-row" role="group" aria-label="Density">
           <button class="btn" type="button" data-density="comfortable" aria-pressed="false">Comfortable</button>
@@ -238,6 +246,7 @@
         <div class="btn-row">
           <button class="btn" id="exportJsonBtn" type="button">Export JSON</button>
           <button class="btn" id="importJsonBtn" type="button">Import JSON</button>
+          <button class="btn" id="exportJsonEncryptedBtn" type="button">🔒 Encrypted backup</button>
           <button class="btn" id="versionsOpenBtn" type="button">⏱ History</button>
           <button class="btn" id="resetBtn" type="button">Reset to defaults</button>
         </div>
@@ -326,6 +335,7 @@
       <button class="tb-btn" type="button" data-fmt="hr" title="Horizontal rule" aria-label="Horizontal rule">―</button>
       <button class="tb-btn" type="button" data-fmt="table" title="Table" aria-label="Table">⊞</button>
       <button class="tb-btn" type="button" data-fmt="math" title="Math (LaTeX)" aria-label="Math">∑</button>
+      <button class="tb-btn" type="button" id="tbMathBox" title="Formula box — live preview + symbols (Ctrl+M)" aria-label="Formula box">𝑥̂</button>
     </div>
     <div class="toolbar-divider"></div>
     <div class="toolbar-group">
@@ -391,6 +401,10 @@ Write **markdown** here…"></textarea>
         </div>
       </div>
       <div class="setting-row">
+        <div class="export-option" id="exportOptionEncrypted" role="button" tabindex="0" aria-label="Export a password-protected HTML file">
+          <div class="export-option-title">🔒 Encrypted HTML <span class="export-tag">new</span></div>
+          <div class="export-option-desc">The same single HTML file, encrypted with a password (AES-GCM). Opens with a password prompt in any browser — no tools needed.</div>
+        </div>
         <div class="export-option" id="exportOptionMd" role="button" tabindex="0" aria-label="Export as a markdown zip">
           <div class="export-option-icon" aria-hidden="true">📄</div>
           <div class="export-option-text">
@@ -504,5 +518,69 @@ Write **markdown** here…"></textarea>
 <button class="hint" id="hintBtn" type="button" title="Keyboard shortcuts"><kbd>?</kbd> <span>Keyboard shortcuts</span></button>
 
 <!-- Hidden file input for import -->
+<!-- v1.3 MATH BOX -->
+<div class="modal-overlay" id="mathBoxOverlay" role="dialog" aria-modal="true" aria-label="Math formula box">
+  <div class="modal" style="max-width: 560px;">
+    <div class="modal-header">
+      <span class="modal-title">∑ Math formula box</span>
+      <button class="icon-btn" id="closeMathBox" type="button" aria-label="Close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="modal-body">
+      <textarea class="setting-input" id="mathBoxInput" rows="3" spellcheck="false" placeholder="\frac{a}{b}   ·   E = mc^2   ·   \sum_{i=1}^{n} i" aria-label="LaTeX formula" style="font-family:'JetBrains Mono',monospace;font-size:13px;resize:vertical;width:100%;"></textarea>
+      <div class="btn-row" style="justify-content: space-between; align-items: center; margin: 10px 0;">
+        <label class="setting-check" style="margin:0"><input type="checkbox" id="mathBoxDisplay"> Display mode ($$…$$)</label>
+        <div class="math-symbols" role="toolbar" aria-label="Symbol palette">
+          <button type="button" class="ms-btn" data-sym="\frac{a}{b}">a/b</button>
+          <button type="button" class="ms-btn" data-sym="x^{2}">x²</button>
+          <button type="button" class="ms-btn" data-sym="x_{i}">xᵢ</button>
+          <button type="button" class="ms-btn" data-sym="\sqrt{x}">√</button>
+          <button type="button" class="ms-btn" data-sym="\sum_{i=1}^{n}">Σ</button>
+          <button type="button" class="ms-btn" data-sym="\int_{a}^{b}">∫</button>
+          <button type="button" class="ms-btn" data-sym="\pi">π</button>
+          <button type="button" class="ms-btn" data-sym="\alpha \beta \gamma">αβγ</button>
+          <button type="button" class="ms-btn" data-sym="\approx">≈</button>
+          <button type="button" class="ms-btn" data-sym="\infty">∞</button>
+          <button type="button" class="ms-btn" data-sym="\leq">≤</button>
+          <button type="button" class="ms-btn" data-sym="\rightarrow">→</button>
+          <button type="button" class="ms-btn" data-sym="\pm">±</button>
+          <button type="button" class="ms-btn" data-sym="\vec{v}">v⃗</button>
+          <button type="button" class="ms-btn" data-sym="\partial">∂</button>
+          <button type="button" class="ms-btn" data-sym="\nabla">∇</button>
+          <button type="button" class="ms-btn" data-sym="\times">×</button>
+          <button type="button" class="ms-btn" data-sym="\cdot">·</button>
+          <button type="button" class="ms-btn" data-sym="\begin{pmatrix} a & b \\ c & d \end{pmatrix}">[a b; c d]</button>
+          <button type="button" class="ms-btn" data-sym="\text{}">text</button>
+        </div>
+      </div>
+      <div class="math-preview" id="mathBoxPreview" aria-live="polite"></div>
+      <div class="btn-row" style="margin-top: 12px;">
+        <button class="btn btn-primary" id="mathBoxInsert" type="button" data-autofocus>Insert into page</button>
+        <button class="btn" id="mathBoxHelp" type="button">Syntax help</button>
+      </div>
+      <div class="setting-hint">The preview renders as you type (KaTeX). Ctrl+M opens this box, Esc closes it. Formulas insert at the cursor in the editor.</div>
+    </div>
+  </div>
+</div>
+
+<!-- v1.3 PASSWORD -->
+<div class="modal-overlay" id="pwModal" role="dialog" aria-modal="true" aria-label="Password">
+  <div class="modal" style="max-width: 380px;">
+    <div class="modal-header">
+      <span class="modal-title" id="pwTitle">Password</span>
+      <button class="icon-btn" id="closePw" type="button" aria-label="Close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="password" class="setting-input" id="pwInput" placeholder="Password" autocomplete="off" aria-label="Password">
+      <input type="password" class="setting-input" id="pwConfirm" placeholder="Repeat password (for new passwords)" autocomplete="off" aria-label="Repeat password" style="margin-top: 8px; display: none;">
+      <div class="pw-strength" id="pwStrength" aria-live="polite"></div>
+      <div class="setting-hint" id="pwError" style="color: var(--c-danger); min-height: 1.2em;"></div>
+      <div class="btn-row" style="margin-top: 10px;">
+        <button class="btn btn-primary" id="pwOk" type="button">Unlock</button>
+        <button class="btn" id="pwCancel" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <input type="file" id="fileInput" multiple accept=".md,.markdown,.txt" style="display: none;">
 <input type="file" id="jsonInput" accept=".json" style="display: none;">

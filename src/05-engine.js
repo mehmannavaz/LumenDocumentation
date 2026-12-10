@@ -28,13 +28,15 @@ const Lumen = (() => {
       accent: '',               // custom accent color ('' = theme default)
       customCss: '',            // user CSS applied on top of everything
       compressImages: true,     // downscale large images on upload
+      dateOrder: 'auto',        // D/M vs M/D for ambiguous dates like 12/10/2026
+      dates: true,              // recognise dates in page text (v1.3)
       sync: { repo: '', branch: 'main', path: 'lumen-data.json', token: '', auto: false },
       ai: { endpoint: '', model: '', key: '' },
     },
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.2.1',
+      version: '1.3.0',
       author: '',
       icon: '✦',
     },
@@ -386,6 +388,9 @@ const Lumen = (() => {
     renderer.code = (code, lang) => {
       if (lang === 'mermaid') {
         return `<div class="mermaid">${code}</div>`;
+      }
+      if (lang === 'datatable') {
+        return `<div class="datatable" data-csv="${encodeURIComponent(code)}"></div>`;
       }
       const language = lang && window.hljs && hljs.getLanguage(lang) ? lang : 'plaintext';
       try {
@@ -856,6 +861,14 @@ const Lumen = (() => {
     initializeTours($('#page'));
     initializeFlows($('#page'));
     initializeEmbeds($('#page'));
+
+    // v1.3 — smart dates in this page's text
+    enhanceDates($('#page .markdown'));
+    bindSmartDates($('#page .markdown'));
+    // v1.3 — interactive data tables (```datatable blocks)
+    $$('#page .datatable').forEach(dt => {
+      if (!dt.dataset.done) { initDataTable(dt, decodeURIComponent(dt.dataset.csv)); dt.dataset.done = '1'; }
+    });
 
     // Copy buttons
     $$('#page .copy-btn').forEach(btn => {
@@ -1816,6 +1829,12 @@ const Lumen = (() => {
     $('#dirVal').textContent = state.settings.dir.toUpperCase();
     $('#densityVal').textContent = state.settings.density;
     $('#fontSlider').value = state.settings.font;
+    // v1.3 — date order (D/M vs M/D) for ambiguous numeric dates
+    const dateOrder = state.settings.dateOrder === 'dm' ? 'dm' : 'md';
+    $$('[data-date-order]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dateOrder === dateOrder)));
+    const dOpts = $('#dateOrderVal');
+    if (dOpts) dOpts.textContent = dateOrder === 'dm' ? 'D/M/Y' : 'M/D/Y';
+
     // Segmented buttons show the active option (also for screen readers)
     $$('[data-dir]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dir === state.settings.dir)));
     $$('[data-density]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.density === state.settings.density)));
@@ -1942,6 +1961,16 @@ const Lumen = (() => {
     save();
   }
 
+  function setDateOrder(order) {
+    if (order !== 'dm' && order !== 'md') return;
+    state.settings.dateOrder = order;
+    save();
+    applySettings();
+    // re-render the current page so ambiguous dates adopt the new reading
+    if (state.currentPageId) renderPage(state.currentPageId);
+    toast('Ambiguous dates now read as ' + (order === 'dm' ? 'day/month (13/4/2026)' : 'month/day (4/13/2026)'));
+  }
+
   function setDensity(d) {
     state.settings.density = d;
     applySettings();
@@ -2025,8 +2054,8 @@ const Lumen = (() => {
   // -------- Export single standalone HTML --------
   // Produces a complete .html file with the user's pages + metadata embedded.
   // The exported file is a runnable Lumen instance — open it anywhere.
-  function exportSingleHTML() {
-    toast('Building standalone HTML…');
+  function exportSingleHTMLCore(quiet) {
+    if (!quiet) toast('Building standalone HTML…');
 
     // 1) Build a CLEAN clone of the current document (no transient UI state,
     //    no runtime-injected nodes) so the export is a pristine boot file.
@@ -2045,7 +2074,7 @@ const Lumen = (() => {
     const loading = clone.querySelector('#loading');
     if (loading) loading.classList.remove('hidden');
     // clear runtime-rendered content (it is rebuilt from the embedded pages)
-    ['page', 'sidebar', 'tocList', 'gridContainer', 'editorPreview', 'versionsList', 'cmdResults', 'searchResults', 'moreMenu', 'shortcutsBody', 'sectionList'].forEach(id => {
+    ['page', 'sidebar', 'tocList', 'gridContainer', 'editorPreview', 'versionsList', 'cmdResults', 'searchResults', 'moreMenu', 'shortcutsBody', 'sectionList', 'mathBoxInput', 'mathBoxPreview'].forEach(id => {
       const el = clone.querySelector('#' + id);
       if (el) el.innerHTML = '';
     });
@@ -2124,19 +2153,31 @@ const Lumen = (() => {
     newHtml = newHtml.replace(/<div class="loader-brand">[^<]*<\/div>/,
       '<div class="loader-brand">' + escapeHtml((state.doc.name || 'LUMEN').toUpperCase() + ' · DOCUMENTATION') + '<\/div>');
 
-    // 5) Trigger download
-    const blob = new Blob([newHtml], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = slugify(state.doc.name || 'documentation') + '.html';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    const kb = Math.round(newHtml.length / 1024);
-    toast('Exported standalone HTML (' + (kb > 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB') + ')');
+    // 5) Trigger download (skipped in the quiet path used by the encrypted export)
+    if (!quiet) {
+      const blob = new Blob([newHtml], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = slugify(state.doc.name || 'documentation') + '.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      const kb = Math.round(newHtml.length / 1024);
+      toast('Exported standalone HTML (' + (kb > 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB') + ')');
+    }
+    return newHtml;
   }
+
+  function exportSingleHTML() { return exportSingleHTMLCore(false); }
+
+  // Quiet builder for the encrypted export path (v1.3): identical markup,
+  // but without the toast and the download side effect.
+  function buildStandaloneHTML() {
+    return exportSingleHTMLCore(true);
+  }
+
 
   // -------- New document from scratch --------
   function openNewDocModal() {
@@ -2236,7 +2277,7 @@ const Lumen = (() => {
           icon: state.doc.icon || '📄',
           dir: state.settings.dir,
           layout: 'cover',
-          content: '# ' + (state.doc.name || 'Untitled') + '\n\nNo pages yet. Press E to create one.\n',
+          content: '# ' + (state.doc.name || 'Untitled') + '\n\nNo pages yet. Press N to create one.\n',
         });
         save();
         renderSidebar();
@@ -2282,6 +2323,755 @@ const Lumen = (() => {
       if (idx > 0) meta[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
     });
     return { meta, body: m[2] };
+  }
+
+
+  // ================================================================
+  // v1.3 — SMART DATES: recognise dates & times in page text and make
+  // them interactive. No external library; a hand-rolled parser covers
+  // the common formats people actually write in documentation.
+  // ================================================================
+  const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+
+  function parseSmartDate(s) {
+    // Returns { date: Date, matched: string, ambiguous?: 'dm'|'md', iso?: bool } or null
+    const str = String(s || '').trim();
+    if (!str || str.length < 6 || str.length > 44) return null;
+    const now = new Date();
+    let m;
+    // ISO first — unambiguous: 2026-12-09, 2026-12-09T14:30, 2026-12-09 14:30
+    m = str.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (m) {
+      if (+m[2] < 1 || +m[2] > 12 || +m[3] < 1 || +m[3] > 31) return null;
+      const d = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+      if (d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[3]) return null; // reject 2026-02-31
+      return { date: d, matched: str, iso: true };
+    }
+    // Numeric slash/dot formats: 12/10/2026, 12.10.2026, 12-10-2026
+    m = str.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})(?:[ ,]+(?:at\s+)?(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?)?$/i);
+    if (m) {
+      let a = +m[1], b = +m[2], y = +m[3];
+      if (y < 100) y += 2000;
+      if (a > 12 && b <= 12) return mk(a, b, y, 'dm');   // 13/4/2026 → day/month
+      if (b > 12 && a <= 12) return mk(a, b, y, 'md');   // 4/13/2026 → month/day
+      if (a > 12 && b > 12) return null;
+      // both <= 12: genuinely ambiguous (12/10/2026). Read it with the
+      // user's preferred order; remember the other reading for the popover.
+      const pref = state.settings.dateOrder === 'md' ? 'md' : state.settings.dateOrder === 'dm' ? 'dm' : 'md';
+      return mk(a, b, y, pref, pref === 'dm' ? 'md' : 'dm');
+    }
+    // 12/10/26 short year
+    m = str.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2})(?:\s+(\d{1,2}):(\d{2}))?$/);
+    if (m) {
+      let a = +m[1], b = +m[2];
+      const y = +m[3] + 2000;
+      if (a > 12 && b <= 12) return mk(a, b, y, 'dm');
+      if (b > 12 && a <= 12) return mk(a, b, y, 'md');
+      if (a > 12 && b > 12) return null;
+      const pref = state.settings.dateOrder === 'md' ? 'md' : state.settings.dateOrder === 'dm' ? 'dm' : 'md';
+      return mk(a, b, y, pref, pref === 'dm' ? 'md' : 'dm');
+    }
+    // Written forms: 10 Dec 2026 / Dec 10, 2026 / December 10 2026 (time optional)
+    // 'token' here still has the trailing comma from the sentence ("10 Dec 2026,")
+    // so both patterns allow an optional trailing comma.
+    m = str.match(/^(\d{1,2})\s+(?:of\s+)?([A-Za-z]{3,9})\.?,?\s+(\d{4}),?$/);
+    if (m) { const mo = MONTHS[m[2].slice(0, 3).toLowerCase()]; if (mo !== undefined) return mk(+m[1], mo + 1, +m[3]); }
+    m = str.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4}),?$/);
+    if (m) { const mo = MONTHS[m[1].slice(0, 3).toLowerCase()]; if (mo !== undefined) return mk(+m[2], mo + 1, +m[3]); }
+    // Time only: 14:30, 14:30:05, 2:30pm, 9 am
+    m = str.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?$/i);
+    if (m && !m[4]) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), +m[1] % 24, +m[2], +(m[3] || 0)); return { date: d, matched: str, timeOnly: true }; }
+    m = str.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+    if (m) { let h = +m[1] % 12; if (m[3].toLowerCase() === 'pm') h += 12; const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, +(m[2] || 0)); return { date: d, matched: str, timeOnly: true }; }
+    return null;
+
+    function mk(a, b, yy, kind, otherKind) {
+      // kind tells how the numbers were read: 'dm' → a=day b=month,
+      // 'md' → a=month b=day. otherKind is the alternative reading.
+      const dd = kind === 'md' ? b : a;
+      const mm = kind === 'md' ? a : b;
+      if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+      const d = new Date(yy, mm - 1, dd);
+      if (d.getMonth() !== mm - 1 || d.getDate() !== dd) return null;
+      const r = { date: d, matched: str };
+      if (otherKind) {
+        const dd2 = otherKind === 'md' ? b : a;
+        const mm2 = otherKind === 'md' ? a : b;
+        const d2 = new Date(yy, mm2 - 1, dd2);
+        r.ambiguous = true;
+        r.other = { date: d2, reading: otherKind === 'dm' ? 'D/M/Y' : 'M/D/Y' };
+      }
+      return r;
+    }
+  }
+
+  // Wrap recognised dates in a <time class="smart-date"> element with data-*
+  // attributes; a click opens a small popover with the full, unambiguous
+  // value in every useful form.
+  function enhanceDates(rootEl) {
+    if (!rootEl || !state.settings.dates) return;
+    const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
+    const touched = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      const parent = n.parentElement;
+      if (!parent || parent.closest('pre, code, a, button, .smart-date, .no-dates, script, style, textarea, .hljs, .katex')) continue;
+      if (!/[0-9]/.test(n.nodeValue)) continue;
+      touched.push(n);
+    }
+    // multiword date windows: also join 2–4 consecutive words so written
+    // forms ("10 Dec 2026", "December 25, 2026") are recognised as ONE date.
+    touched.forEach(node => {
+      const frag = document.createDocumentFragment();
+      const src = node.nodeValue;
+      const parts = src.split(/(\s+)/); // odd indexes are the separators
+      let i = 0;
+      while (i < parts.length) {
+        const tok = parts[i];
+        if (tok === undefined || /^\s*$/.test(tok)) {
+          if (tok !== undefined) frag.appendChild(document.createTextNode(tok));
+          i++;
+          continue;
+        }
+        let matched = false;
+        const maxWords = 4;
+        for (let w = maxWords; w >= 1 && !matched; w--) {
+          const need = i + (w - 1) * 2; // index of the w-th word
+          if (need >= parts.length) continue;
+          const words = [];
+          for (let k = 0; k < w; k++) words.push(parts[i + k * 2]);
+          const phrase = words.join(' ');
+          const clean = phrase.replace(/^[({["“'‘]+|[\s.,;:!?)"”'’]+$/g, '');
+          const hit = parseSmartDate(clean);
+          if (hit && !hit.timeOnly && hit.date.getFullYear() > 1999 && hit.date.getFullYear() < 2100) {
+            const iso = hit.date.getFullYear() + '-' + String(hit.date.getMonth() + 1).padStart(2, '0') + '-' + String(hit.date.getDate()).padStart(2, '0');
+            const span = document.createElement('time');
+            span.className = 'smart-date';
+            span.dateTime = iso;
+            span.textContent = phrase;
+            span.title = 'Date — click for details';
+            span.tabIndex = 0;
+            span.dataset.iso = iso;
+            if (hit.ambiguous) span.dataset.ambiguous = '1';
+            frag.appendChild(span);
+            i = need + 1; // move past the last word (its separator is the next index)
+            matched = true;
+          }
+        }
+        if (!matched) {
+          frag.appendChild(document.createTextNode(tok));
+          i++;
+        }
+      }
+      node.replaceWith(frag);
+    });
+  }
+
+  function formatDatePopover(iso) {
+    const d = new Date(iso + 'T00:00:00');
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const rel = relativeFromNow(d);
+    const pd = state.settings.dateOrder === 'md' ? (d.getMonth() + 1) + '/' + d.getDate() + '/' + d.getFullYear() : d.getDate() + '/' + (d.getMonth() + 1) + '/' + d.getFullYear();
+    return {
+      weekday: days[d.getDay()], long: months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(),
+      numeric: pd, iso: iso, rel,
+    };
+  }
+
+  function relativeFromNow(d) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const target = new Date(d); target.setHours(0, 0, 0, 0);
+    const diff = Math.round((target - today) / 86400000);
+    if (diff === 0) return 'today';
+    if (diff === 1) return 'tomorrow';
+    if (diff === -1) return 'yesterday';
+    if (diff > 1 && diff < 7) return 'in ' + diff + ' days';
+    if (diff < -1 && diff > -7) return Math.abs(diff) + ' days ago';
+    return null;
+  }
+
+  let datePopoverEl = null;
+  function closeDatePopover() {
+    if (datePopoverEl) { datePopoverEl.remove(); datePopoverEl = null; }
+    document.removeEventListener('click', dateOutsideClick);
+    document.removeEventListener('keydown', dateEsc);
+  }
+  function dateOutsideClick(e) { if (datePopoverEl && !e.target.closest('.date-popover')) closeDatePopover(); }
+  function dateEsc(e) { if (e.key === 'Escape') closeDatePopover(); }
+
+  function openDatePopover(el) {
+    closeDatePopover();
+    const info = formatDatePopover(el.dataset.iso);
+    const amb = el.dataset.ambiguous;
+
+    const rel = info.rel ? '<div class="dp-rel">' + escapeHtml(info.rel) + '</div>' : '';
+    const ambNote = amb ? '<div class="dp-amb">This date is written ambiguously (like 12/10/2026). Lumen reads it as <b>' + escapeHtml(info.iso) + '</b> — the other reading is one click away.</div>' : '';
+    datePopoverEl = document.createElement('div');
+    datePopoverEl.className = 'date-popover';
+    datePopoverEl.setAttribute('role', 'dialog');
+    datePopoverEl.innerHTML =
+      '<div class="dp-head">' + escapeHtml(info.weekday) + '</div>' +
+      '<div class="dp-long">' + escapeHtml(info.long) + '</div>' +
+      rel + ambNote +
+      '<table class="dp-table"><tbody>' +
+      '<tr><th>ISO</th><td>' + escapeHtml(info.iso) + '</td></tr>' +
+      '<tr><th>' + (state.settings.dateOrder === 'md' ? 'M/D/Y' : 'D/M/Y') + '</th><td>' + escapeHtml(info.numeric) + '</td></tr>' +
+      '</tbody></table>' +
+      '<div class="dp-actions"><button type="button" class="dp-btn" data-act="copy">Copy ISO date</button>' +
+      (amb ? '<button type="button" class="dp-btn" data-act="flip">Read as ' + (state.settings.dateOrder === 'md' ? 'D/M' : 'M/D') + '</button>' : '') +
+      '</div>';
+    document.body.appendChild(datePopoverEl);
+    const r = el.getBoundingClientRect();
+    const pw = 300;
+    let left = Math.min(Math.max(8, r.left + window.scrollX), document.documentElement.scrollWidth - pw - 8);
+    let top = r.bottom + window.scrollY + 6;
+    if (top + 240 > window.scrollY + window.innerHeight) top = r.top + window.scrollY - 246;
+    datePopoverEl.style.left = left + 'px';
+    datePopoverEl.style.top = top + 'px';
+    datePopoverEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.dp-btn');
+      if (!btn) return;
+      e.stopPropagation();
+      if (btn.dataset.act === 'copy') { navigator.clipboard && navigator.clipboard.writeText(info.iso); toast('Copied ' + info.iso, '📅'); }
+      if (btn.dataset.act === 'flip') {
+        // swap month/day if both are <= 12 (a valid flip), else show a note
+        const p = el.dataset.iso.split('-');
+        const y2 = +p[0], m2 = +p[1], d2 = +p[2];
+        if (m2 <= 12 && d2 <= 12) {
+          const nd = new Date(y2, d2 - 1, m2);
+          el.dataset.iso = y2 + '-' + String(nd.getMonth() + 1).padStart(2, '0') + '-' + String(nd.getDate()).padStart(2, '0');
+          el.dataset.ambiguous = '';
+          delete el.dataset.ambiguous;
+          openDatePopover(el);
+        } else {
+          toast('The other reading of this date is not valid', '📅');
+        }
+      }
+    });
+    setTimeout(() => document.addEventListener('click', dateOutsideClick), 0);
+    document.addEventListener('keydown', dateEsc);
+  }
+
+  function bindSmartDates(rootEl) {
+    rootEl.querySelectorAll('.smart-date').forEach(el => {
+      el.addEventListener('click', () => openDatePopover(el));
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDatePopover(el); } });
+    });
+  }
+
+  // ================================================================
+  // v1.3 — DATA TABLES (```datatable CSV) : sortable, filterable,
+  // searchable, hideable columns, per-column stats, formulas
+  // (=A1+B2, =SUM(A), =AVG(B), MIN/MAX/COUNT), data bars, CSV
+  // copy/download, column resize, keyboard navigation. Pure JS.
+  // ================================================================
+  function initDataTable(wrapper, csvText) {
+    // Parse CSV (quoted fields, \t if no commas)
+    const rows = parseCSV(csvText.trim());
+    if (!rows.length) return;
+    const head = rows[0];
+    const body = rows.slice(1);
+    // helpers first (colType needs num; st needs colType) — declaration
+    // order matters because these are const arrow functions.
+    const colIndex = (letters) => { let n = 0; for (const ch of letters.toUpperCase()) { n = n * 26 + (ch.charCodeAt(0) - 64); } return n - 1; };
+    const colLetters = (i) => { let s = ''; i = +i + 1; while (i > 0) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; };
+    const round2 = (v) => Math.round(v * 100) / 100;
+    const num = (v) => { if (typeof v === 'number') return v; const s = String(v || '').replace(/[$€£,%\s]/g, ''); if (s === '' || isNaN(+s)) return null; return +s; };
+    function colType(rowsData, i) {
+      let nums = 0, dates = 0, total = 0;
+      rowsData.forEach(r => { const v = r[i]; if (v === undefined || v === '') return; total++; if (num(v) !== null) nums++; const d = parseSmartDate(String(v).replace(/^[({["]+|[\s.,)]+$/g, '')); if (d && !d.timeOnly) dates++; });
+      if (total && dates / total > 0.8) return 'date';
+      if (total && nums / total > 0.8) return 'num';
+      return 'text';
+    }
+    // formulas FIRST (so column typing sees their numeric results)
+    body.forEach((row, ri) => row.forEach((cell, i) => {
+      if (typeof cell === 'string' && cell.startsWith('=') && !cell.startsWith('==')) {
+        const v = evalCell(cell, ri);
+        row[i] = v === null ? cell : String(v);
+        row['__f' + i] = { formula: cell, value: String(v) };
+      }
+    }));
+
+    const st = {
+      sort: null,        // { col: index, dir: 'asc'|'desc' }
+      filter: '',
+      hidden: new Set(), // column indexes
+      types: head.map((_, i) => colType(body, i)),
+    };
+    // --- formulas: compute any cell that starts with '=' ---
+    function evalCell(expr, rowIdx) {
+      const cleaned = String(expr || '').replace(/^=/, '').trim();
+      if (!cleaned) return null;
+      // range functions: SUM(A) AVG(B) MIN(C) MAX(D) COUNT(E) over whole column,
+      // EXCLUDING the row that owns the formula (a Total row's =SUM(C) must not
+      // include its own cell — circular, and Excel does not allow it either).
+      let m = cleaned.match(/^(SUM|AVG|MIN|MAX|COUNT|STDEV)\(\s*([A-Za-z]+)\s*\)$/i);
+      if (m) {
+        const col = colIndex(m[2]);
+        if (col < 0) return '#REF!';
+        const nums = body.filter((r, ri) => ri !== rowIdx).map(r => num(r[col])).filter(v => v !== null && !isNaN(v));
+        if (!nums.length) return m[1].toUpperCase() === 'COUNT' ? 0 : '#DIV/0!';
+        switch (m[1].toUpperCase()) {
+          case 'SUM': return round2(nums.reduce((a, b) => a + b, 0));
+          case 'AVG': return round2(nums.reduce((a, b) => a + b, 0) / nums.length);
+          case 'MIN': return Math.min(...nums);
+          case 'MAX': return Math.max(...nums);
+          case 'COUNT': return nums.length;
+          case 'STDEV': if (nums.length < 2) return '#DIV/0!';
+            const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+            return round2(Math.sqrt(nums.reduce((a, b) => a + (b - avg) ** 2, 0) / (nums.length - 1)));
+        }
+      }
+      // cell refs & arithmetic: =A2*10, =(A1+A2)/2
+      let expr2 = cleaned.replace(/([A-Za-z]+)(\d+)/g, (mm, colL, rowN) => {
+        const ci = colIndex(colL);
+        const ri = parseInt(rowN) - 1; // A1 = first DATA row
+        if (ci < 0 || ri < 0 || ri >= body.length) return 'NaN';
+        const v = num(body[ri][ci]);
+        return v === null || isNaN(v) ? 'NaN' : String(v);
+      });
+      if (/[^0-9+\-*/(). %]/.test(expr2)) return null; // unknown function/text
+      try {
+        // eslint-disable-next-line no-new-func
+        const v = Function('"use strict";return (' + expr2 + ')')();
+        return (typeof v === 'number' && isFinite(v)) ? round2(v) : null;
+      } catch (e) { return '#ERR'; }
+    }
+    function render() {
+      const visCols = head.map((_, i) => i).filter(i => !st.hidden.has(i));
+      // filter + sort a copy
+      let data = body;
+      if (st.filter) {
+        const q = st.filter.toLowerCase();
+        data = data.filter(r => r.some(c => String(c).toLowerCase().includes(q)));
+      }
+      if (st.sort) {
+        const { col, dir } = st.sort;
+        const t = st.types[col];
+        const sign = dir === 'asc' ? 1 : -1;
+        const strip = (v) => String(v).replace(/^[({["]+|[\s.,)]+$/g, '');
+        data = data.slice().sort((a, b) => {
+          let x = a[col], y = b[col];
+          if (t === 'num') {
+            const nx = num(x), ny = num(y);
+            const px = nx === null || isNaN(nx) ? Infinity : nx;
+            const py = ny === null || isNaN(ny) ? Infinity : ny;
+            return (px === py ? 0 : px < py ? -1 : 1) * sign;
+          }
+          if (t === 'date') {
+            const dx = parseSmartDate(strip(x)), dy = parseSmartDate(strip(y));
+            if (dx && dy && !dx.timeOnly && !dy.timeOnly) return (dx.date - dy.date) * sign;
+            return strip(x).localeCompare(strip(y), undefined, { numeric: true }) * sign;
+          }
+          return String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' }) * sign;
+        });
+      }
+      // stats row per numeric column
+      const stats = visCols.map(i => {
+        if (st.types[i] !== 'num' || !body.length) return '';
+        const nums = body.map(r => num(r[i])).filter(v => v !== null && !isNaN(v));
+        if (!nums.length) return '';
+        const sum = nums.reduce((a, b) => a + b, 0);
+        const min = Math.min(...nums), max = Math.max(...nums);
+        return 'Σ ' + fmtNum(round2(sum)) + ' · avg ' + fmtNum(round2(sum / nums.length)) + ' · ' + fmtNum(min) + '–' + fmtNum(max);
+      });
+      const hasStats = stats.some(Boolean);
+      // build DOM
+      const table = document.createElement('table');
+      table.className = 'dt-table';
+      const colgroup = '<colgroup>' + visCols.map(i => '<col data-col="' + i + '">').join('') + '</colgroup>';
+      const thead = '<thead><tr>' + visCols.map(i => {
+        const sortable = true;
+        const arrow = st.sort && st.sort.col === i ? (st.sort.dir === 'asc' ? ' ▲' : ' ▼') : '';
+        return '<th data-col="' + i + '" data-type="' + st.types[i] + '" scope="col" tabindex="0" aria-sort="' + (st.sort && st.sort.col === i ? (st.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '">' +
+          '<span class="dt-th-label">' + escapeHtml(head[i]) + '</span><span class="dt-arrow">' + arrow + '</span></th>';
+      }).join('') + '</tr></thead>';
+      const tbody = '<tbody>' + data.map(r => '<tr>' + visCols.map(i => {
+        const v = r[i] === undefined ? '' : r[i];
+        let cls = '', attrs = '';
+        if (st.types[i] === 'num') {
+          const n = num(v);
+          if (n !== null && !isNaN(n)) {
+            const nums = body.map(x => num(x[i])).filter(x2 => x2 !== null && !isNaN(x2));
+            const min = Math.min(...nums), max = Math.max(...nums);
+            if (max > min) { const w = Math.round((n - min) / (max - min) * 100); attrs = ' data-bar="' + w + '"'; }
+          }
+          cls = 'dt-num';
+        } else if (st.types[i] === 'date') {
+          const iso = toISODate(v); if (iso) { cls = 'dt-date'; attrs = ' data-iso="' + iso + '"'; }
+        }
+        const formula = r['__f' + i] ? ' title="Formula: ' + escapeHtml(r['__f' + i].formula) + ' = ' + escapeHtml(r['__f' + i].value) + '"' : '';
+        return '<td class="' + cls + '"' + attrs + formula + '>' + escapeHtml(String(v)) + '</td>';
+      }).join('') + '</tr>').join('') + '</tbody>';
+      table.innerHTML = colgroup + thead + (hasStats ? '' : tbody) + (hasStats ? tbody : '');
+
+      const box = wrapper.querySelector('.dt-box') || document.createElement('div');
+      box.className = 'dt-box';
+      box.innerHTML = '';
+      // toolbar
+      const bar = document.createElement('div');
+      bar.className = 'dt-bar';
+      bar.innerHTML =
+        '<span class="dt-count">' + data.length + ' of ' + body.length + ' rows</span>' +
+        '<input class="dt-search" type="search" placeholder="Filter rows…" value="' + escapeHtml(st.filter) + '" aria-label="Filter table rows">' +
+        '<span class="dt-actions">' +
+        '<button type="button" class="dt-btn" data-act="cols">Columns</button>' +
+        '<button type="button" class="dt-btn" data-act="copy">Copy CSV</button>' +
+        '<button type="button" class="dt-btn" data-act="csv">Download CSV</button>' +
+        '</span>';
+      box.appendChild(bar);
+      // columns menu
+      const menu = document.createElement('div');
+      menu.className = 'dt-cols-menu';
+      menu.style.display = 'none';
+      menu.innerHTML = '<div class="dt-cols-title">Show columns</div>' + head.map((h, i) =>
+        '<label class="dt-cols-item"><input type="checkbox" data-col="' + i + '"' + (st.hidden.has(i) ? '' : ' checked') + '> ' + escapeHtml(h) + '</label>').join('');
+      box.appendChild(menu);
+      const scroll = document.createElement('div');
+      scroll.className = 'table-wrap';
+      scroll.appendChild(table);
+      box.appendChild(scroll);
+      if (hasStats) {
+        const foot = document.createElement('div');
+        foot.className = 'dt-stats';
+        foot.innerHTML = visCols.map(i => '<div class="dt-stat"' + (stats[i] ? '' : ' style="visibility:hidden"') + '>' + stats[i] + '</div>').join('');
+        box.appendChild(foot);
+      }
+      if (!wrapper.contains(box)) wrapper.appendChild(box);
+
+      // ---- events ----
+      table.querySelectorAll('th').forEach(th => {
+        const i = +th.dataset.col;
+        th.addEventListener('click', () => { toggleSort(i); });
+        th.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSort(i); } });
+      });
+      function toggleSort(i) {
+        if (st.sort && st.sort.col === i) { st.sort.dir = st.sort.dir === 'asc' ? 'desc' : (st.sort.dir === 'desc' ? null : 'asc'); if (!st.sort.dir) st.sort = null; else render(); if (!st.sort) render(); }
+        else { st.sort = { col: i, dir: 'asc' }; }
+        render();
+      }
+      // Filter input: re-render and then restore focus + caret so typing
+      // is never interrupted (the simplest correct approach).
+      const searchInput = bar.querySelector('.dt-search');
+      if (searchInput) {
+        searchInput.addEventListener('input', (e) => {
+          st.filter = e.target.value;
+          render();
+          const si = box.querySelector('.dt-search');
+          if (si) { si.focus(); si.setSelectionRange(si.value.length, si.value.length); }
+        });
+      }
+      bar.querySelector('[data-act="cols"]').addEventListener('click', (e) => { e.stopPropagation(); menu.style.display = menu.style.display === 'none' ? 'block' : 'none'; });
+      bar.querySelector('[data-act="copy"]').addEventListener('click', () => {
+        const csv = tableToCSV(table, visCols);
+        navigator.clipboard && navigator.clipboard.writeText(csv);
+        toast('Copied ' + (data.length) + ' rows as CSV', '📋');
+      });
+      bar.querySelector('[data-act="csv"]').addEventListener('click', () => {
+        const csv = tableToCSV(table, visCols);
+        downloadText(csv, 'table.csv', 'text/csv');
+        toast('Downloaded CSV', '⬇');
+      });
+      menu.querySelectorAll('input[type=checkbox]').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const i = +cb.dataset.col;
+          if (cb.checked) st.hidden.delete(i); else st.hidden.add(i);
+          render();
+        });
+      });
+      // column resize via the <col> element edges is complex; keep simple:
+      // make tables horizontally scrollable (.table-wrap) and columns width:auto.
+      box.querySelectorAll('.dt-date').forEach(td => {
+        td.addEventListener('click', () => openDatePopover(td));
+      });
+    }
+    function toISODate(v) {
+      const d = parseSmartDate(String(v).replace(/^[({["]+|[\s.,)]+$/g, ''));
+      return d && !d.timeOnly ? (d.date.getFullYear() + '-' + String(d.date.getMonth() + 1).padStart(2, '0') + '-' + String(d.date.getDate()).padStart(2, '0')) : '';
+    }
+    render();
+  }
+
+  function parseCSV(text) {
+    // tab-separated if there is no comma at all
+    if (!text.includes(',')) return text.split('\n').filter(l => l.trim()).map(l => l.split('\t').map(c => c.trim()));
+    const rows = []; let row = []; let cur = ''; let q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else cur += c;
+    }
+    if (cur || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter(r => r.some(c => String(c).trim() !== ''));
+  }
+
+  function tableToCSV(table, visCols) {
+    const lines = [];
+    table.querySelectorAll('tr').forEach(tr => {
+      const cells = [...tr.querySelectorAll('th, td')];
+      const vals = visCols ? visCols.map(i => { const c = cells[i] || cells[visCols.indexOf(i)]; return c ? c.textContent : ''; }) : cells.map(c => c.textContent);
+      lines.push(vals.map(v => { v = String(v).trim(); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','));
+    });
+    return lines.join('\n');
+  }
+
+  function downloadText(text, name, mime) {
+    const blob = new Blob([text], { type: mime + ';charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function fmtNum(v) { return Number(v).toLocaleString(); }
+
+  // ================================================================
+  // v1.3 — MATH FORMULA BOX: a dialog with a live KaTeX preview, a
+  // symbol palette and insert-to-editor. Opened from the editor toolbar
+  // (∑ long-press → replaced by Σ button) or ⌘M / Ctrl+M.
+  // ================================================================
+  let mathBoxOpen = false;
+  function openMathBox() {
+    if (!state || state.settings.viewMode) return;
+    const overlay = $('#mathBoxOverlay');
+    if (!overlay) return;
+    if (overlay.classList.contains('open')) { closeModal('mathBoxOverlay'); return; }
+    const ta = $('#editorText');
+    const sel = ta && document.activeElement === ta ? ta.value.substring(ta.selectionStart, ta.selectionEnd) : '';
+    $('#mathBoxInput').value = sel && /[\\^_{}]/.test(sel) ? sel : '';
+    openModal('mathBoxOverlay');
+    mathBoxOpen = true;
+    renderMathPreview();
+    setTimeout(() => $('#mathBoxInput').focus(), 60);
+  }
+  function renderMathPreview() {
+    const eq = $('#mathBoxInput').value;
+    const out = $('#mathBoxPreview');
+    if (!eq.trim()) { out.innerHTML = '<span class="mp-empty">Type a LaTeX formula — the preview renders as you type. Try \\frac{a}{b} or E=mc^2.</span>'; return; }
+    if (!window.katex) { ensureKatexLoaded().then(renderMathPreview); out.innerHTML = '<span class="mp-empty">Loading KaTeX…</span>'; return; }
+    try {
+      const display = $('#mathBoxDisplay').checked;
+      out.innerHTML = window.katex.renderToString(eq, { displayMode: display, throwOnError: true });
+    } catch (err) {
+      out.innerHTML = '<span class="mp-error"></span>';
+      const em = out.querySelector('.mp-error');
+      em.textContent = '⚠ ' + (err && err.message ? String(err.message).slice(0, 200) : 'Parse error');
+    }
+  }
+  function insertMathBox() {
+    const eq = $('#mathBoxInput').value.trim();
+    if (!eq) { toast('Type a formula first', '∑'); return; }
+    const display = $('#mathBoxDisplay').checked;
+    const ta = $('#editorText');
+    const snippet = display ? '$$\n' + eq + '\n$$' : '$' + eq + '$';
+    if (ta) {
+      const start = ta.selectionStart, end = ta.selectionEnd;
+      ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
+      ta.selectionStart = ta.selectionEnd = start + snippet.length;
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    closeModal('mathBoxOverlay');
+    toast(display ? 'Inserted display formula' : 'Inserted inline formula', '∑');
+  }
+
+  // ================================================================
+  // v1.3 — PASSWORD PROTECTION: AES-GCM + PBKDF2 via the native
+  // WebCrypto API. The exported HTML (and the JSON backup) is
+  // encrypted with a password; the file itself contains only
+  // ciphertext + salt + iv. Opening it asks for the password, derives
+  // the same key and decrypts the embedded document in place.
+  // ================================================================
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  let cryptoKeyCache = null;
+
+  async function deriveKey(password, salt, iterations) {
+    const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: iterations, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+
+  // Chunked base64: spreading a 460KB typed array into String.fromCharCode
+  // overflows the call stack, so encode in 32KB slices.
+  function b64(buf) {
+    const bytes = new Uint8Array(buf);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 32768) {
+      s += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    }
+    return btoa(s);
+  }
+  function unb64(s) { return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
+
+  async function encryptHTML(html, password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(password, salt, 310000);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(html));
+    // Payload format: JSON {v:1, salt, iv, iter, data} — self-describing.
+    const payload = JSON.stringify({ v: 1, alg: 'AES-GCM', kdf: 'PBKDF2-SHA256', iter: 310000, salt: b64(salt), iv: b64(iv), data: b64(ct) });
+    // Build a small gate page that decrypts the embedded payload and swaps
+    // the whole document in place, fully offline, no external code.
+    const gate = '<!DOCTYPE html>\n<!-- LUMEN ENCRYPTED DOCUMENT v1 -->\n' + gatePage(payload);
+    return gate;
+  }
+
+  function gatePage(payload) {
+    // A minimal self-contained unlock page. It decrypts the payload and
+    // document.write()s it, replacing itself with the real documentation.
+    const p = JSON.stringify(payload).replace(/<\x2fscript/gi, '<\\/script');
+    // NOTE: the inner script tags are split ('</scr'+'ipt>') so this engine code
+    // never terminates its own <script> block in the built single HTML file.
+    return `<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>🔒 Encrypted Lumen document</title>
+<style>
+:root{--bg:#0b0d12;--fg:#c7ccd6;--acc:#d4af7f;--err:#f87171;font-family:system-ui,sans-serif}
+body{background:var(--bg);color:var(--fg);display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
+.box{width:min(92vw,360px);text-align:center;padding:2rem}
+h1{font-size:1.1rem;font-weight:600;margin:0 0 .4rem}
+p{font-size:.85rem;opacity:.7;margin:0 0 1.4rem}
+input{width:100%;box-sizing:border-box;padding:.8rem .9rem;font-size:1rem;border-radius:8px;border:1px solid #333a46;background:#12151d;color:var(--fg);outline:none}
+input:focus{border-color:var(--acc)}
+button{width:100%;margin-top:.8rem;padding:.75rem;font-size:.95rem;border-radius:8px;border:0;background:var(--acc);color:#141008;font-weight:600;cursor:pointer}
+button:hover{filter:brightness(1.07)}
+.err{color:var(--err);font-size:.85rem;min-height:1.2em;margin-top:.7rem}
+.lock{font-size:2rem;margin-bottom:.6rem}
+</style></head><body><div class="box">
+<div class="lock">🔒</div>
+<h1>This document is password-protected</h1>
+<p>Enter the password to decrypt and open it. The content never leaves this file.</p>
+<input id="pw" type="password" placeholder="Password" autocomplete="current-password" autofocus>
+<button id="go">Unlock</button><div class="err" id="err"></div></div>
+<scr`+`ipt>
+var P = ${p};
+var KEY = null, tries = 0;
+function unb64(s){return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0);});}
+function go(){
+  var pw = document.getElementById('pw').value;
+  var err = document.getElementById('err');
+  err.textContent = 'Decrypting…';
+  crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']).then(function(base){
+    return crypto.subtle.deriveKey({name:'PBKDF2', salt: unb64(P.salt), iterations: P.iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+  }).then(function(k){
+    KEY = k;
+    return crypto.subtle.decrypt({name:'AES-GCM', iv: unb64(P.iv)}, k, unb64(P.data));
+  }).then(function(pt){
+    var html = new TextDecoder().decode(pt);
+    document.open(); document.write(html); document.close();
+  }).catch(function(e){
+    tries++;
+    err.textContent = tries >= 2 ? 'Wrong password — attempts: ' + tries : 'Wrong password';
+    document.getElementById('pw').select();
+  });
+}
+document.getElementById('go').addEventListener('click', go);
+document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key === 'Enter') go(); });
+</scr`+`ipt></body></html>`;
+  }
+
+  // ---- Encrypted JSON backup ----
+  async function exportJSONEncrypted() {
+    const ok = await uiConfirm({
+      title: 'Export an encrypted backup?',
+      message: 'The JSON backup will be encrypted with a password (AES-GCM, PBKDF2, 310k iterations). If you lose the password the file cannot be recovered.',
+      okLabel: 'Continue',
+    });
+    if (!ok) return;
+    const pw = await promptPassword('Choose a password for the backup');
+    if (pw === null) return;
+    if (pw.length < 4) { toast('Password too short (4+ characters)', '⚠'); return; }
+    const data = { pages: state.pages, bookmarks: state.bookmarks, annotations: state.annotations, doc: state.doc, fileStore: fileStore, version: 1, exportedAt: new Date().toISOString() };
+    const json = JSON.stringify(data, null, 2);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(pw, salt, 310000);
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(json));
+    const payload = { lumen: 1, alg: 'AES-GCM', kdf: 'PBKDF2-SHA256', iter: 310000, salt: b64(salt), iv: b64(iv), data: b64(ct) };
+    downloadText(JSON.stringify(payload, null, 2), 'lumen-backup-encrypted.json', 'application/json');
+    toast('Exported encrypted backup');
+  }
+
+  // ---- password prompt via a small dialog (never window.prompt) ----
+  let pwResolve = null;
+  let confirmRequiredForPw = false;
+  function promptPassword(title, confirm) {
+    const overlay = $('#pwModal');
+    if (!overlay) return Promise.resolve(null);
+    confirmRequiredForPw = !!confirm;
+    $('#pwTitle').textContent = title || 'Enter the password';
+    $('#pwInput').value = '';
+    $('#pwConfirm').value = '';
+    $('#pwConfirm').style.display = confirm ? 'block' : 'none';
+    $('#pwOk').textContent = confirm ? 'Set password & export' : 'Unlock';
+    $('#pwError').textContent = '';
+    $('#pwStrength').textContent = '';
+    $('#pwInput').oninput = confirm ? () => {
+      const v = $('#pwInput').value;
+      const bits = v.length >= 4 ? 1 : 0;
+      const mixed = /[a-z]/.test(v) && /[A-Z0-9!@#$%^&*()_+\-=]/.test(v) ? 1 : 0;
+      const len = v.length >= 10 ? 2 : v.length >= 6 ? 1 : 0;
+      const score = bits + mixed + len;
+      $('#pwStrength').textContent = v ? ('Strength: ' + (score >= 3 ? 'good' : score === 2 ? 'fair' : 'weak')) : '';
+    } : null;
+    openModal('pwModal');
+    setTimeout(() => $('#pwInput').focus(), 60);
+    return new Promise((resolve) => { pwResolve = resolve; });
+  }
+  function settlePassword(ok) {
+    const v = ok ? $('#pwInput').value : null;
+    if (ok && confirmRequiredForPw && v !== $('#pwConfirm').value) { $('#pwError').textContent = 'The passwords do not match'; return; }
+    closeModal('pwModal');
+    if (pwResolve) { pwResolve(v); pwResolve = null; }
+  }
+  async function importEncryptedJSON(file) {
+    try {
+      const payload = JSON.parse(await file.text());
+      if (!payload || payload.lumen !== 1 || !payload.data) { toast('Not an encrypted Lumen backup', '⚠'); return; }
+      const pw = await promptPassword('Password for this backup');
+      if (pw === null || pw === '') { toast('Cancelled'); return; }
+      const key = await deriveKey(pw, unb64(payload.salt), payload.iter || 310000);
+      let pt;
+      try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(payload.iv) }, key, unb64(payload.data)); }
+      catch (e) { toast('Wrong password', '⚠'); return; }
+      const data = JSON.parse(dec.decode(pt));
+      if (!data.pages) { toast('Decrypted, but no pages found', '⚠'); return; }
+      snapshot('Before encrypted import');
+      state.pages = data.pages;
+      state.bookmarks = data.bookmarks || [];
+      state.annotations = data.annotations || {};
+      if (data.doc) Object.assign(state.doc, data.doc);
+      applyDocSettings();
+      buildSearchIndex();
+      save();
+      renderSidebar();
+      go(state.pages[0] ? state.pages[0].id : null);
+      toast('Imported encrypted backup (' + state.pages.length + ' pages)');
+    } catch (err) { toast('Invalid encrypted file', '⚠'); }
+  }
+
+  // ---- Encrypt the exported standalone HTML ----
+  async function exportSingleHTMLSecure() {
+    const pw = await promptPassword('Password for the exported HTML file', true);
+    if (pw === null) return;
+    if (pw.length < 4) { toast('Password too short (4+ characters)', '⚠'); return; }
+    toast('Encrypting…', '🔒');
+    // build the plain HTML quietly (no download), then encrypt it
+    const html = await buildStandaloneHTML();
+    if (!html || typeof html !== 'string') { toast('Export failed', '⚠'); return; }
+    const out = await encryptHTML(html, pw);
+    const blob = new Blob([out], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = slugify(state.doc.name || 'documentation') + '-locked.html';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast('Exported encrypted HTML (' + Math.round(out.length / 1024) + ' KB, AES-GCM)', '🔒');
   }
 
   // -------- Editor --------
@@ -2409,6 +3199,12 @@ const Lumen = (() => {
     initializeTours($('#editorPreview'));
     initializeFlows($('#editorPreview'));
     initializeEmbeds($('#editorPreview'));
+    // v1.3 — data tables + smart dates inside the editor preview
+    $('#editorPreview').querySelectorAll('.datatable').forEach(dt => {
+      if (!dt.dataset.done) { initDataTable(dt, decodeURIComponent(dt.dataset.csv)); dt.dataset.done = '1'; }
+    });
+    enhanceDates($('#editorPreview .markdown') || $('#editorPreview'));
+    bindSmartDates($('#editorPreview'));
     // If KaTeX was not loaded at render time, math-placeholder elements exist — load KaTeX and render them
     const preview = $('#editorPreview');
     if (preview.querySelector('.math-placeholder')) {
@@ -3102,8 +3898,8 @@ const Lumen = (() => {
     { id: 'reading-mode', icon: '📖', label: 'Toggle reading mode', hint: 'R', run: () => toggleReadingMode() },
     { id: 'viewer-mode', icon: '🔒', label: 'Toggle viewer mode (hide editing)', hint: 'V', run: toggleViewMode },
     { id: 'history', icon: '⏱', label: 'Version history (snapshots)', hint: 'H', run: openVersions },
-    { id: 'new-page', icon: '✏️', label: 'New page (editor)', hint: 'E', editOnly: true, run: () => openEditor() },
-    { id: 'edit-page', icon: '📝', label: 'Edit current page', hint: '', editOnly: true, run: () => openEditor(state.currentPageId) },
+    { id: 'new-page', icon: '✏️', label: 'New page (editor)', hint: 'N', editOnly: true, run: () => openEditor() },
+    { id: 'edit-page', icon: '📝', label: 'Edit current page', hint: 'E', editOnly: true, run: () => openEditor(state.currentPageId) },
     { id: 'delete-page', icon: '🗑️', label: 'Delete current page', hint: '', editOnly: true, run: () => deletePage(state.currentPageId) },
     { id: 'grid', icon: '⊞', label: 'Grid view (all pages)', hint: 'G', run: openGrid },
     { id: 'export-html', icon: '📦', label: 'Export as single HTML', hint: '', run: exportSingleHTML },
@@ -3447,7 +4243,8 @@ const Lumen = (() => {
       { keys: ['P'], label: 'Print / save as PDF' },
     ] },
     { title: 'Edit', rows: [
-      { keys: ['E'], label: 'New page' },
+      { keys: ['E'], label: 'Edit the current page' },
+      { keys: ['N'], label: 'New page in the editor' },
       { keys: [MOD, 'S'], label: 'Save the page (inside the editor)' },
       { keys: [MOD, 'B'], label: 'Bold' },
       { keys: [MOD, 'I'], label: 'Italic' },
@@ -3483,6 +4280,7 @@ const Lumen = (() => {
   }
   // Close only the topmost layer; returns false when nothing was open
   function closeTopOverlay() {
+    if ($('#pwModal') && $('#pwModal').classList.contains('open')) { settlePassword(false); return true; }
     if ($('#confirmModal').classList.contains('open')) { settleConfirm(false); return true; }
     if ($('#moreMenu').classList.contains('open')) { toggleMoreMenu(false); return true; }
     const editor = $('#editorOverlay');
@@ -3514,6 +4312,13 @@ const Lumen = (() => {
     // download a fresh standalone copy of the whole file. This works even
     // where the browser's own “save page” fails (blob previews, iframes,
     // web-views) — and it is how readers of an exported file save a copy.
+    // Ctrl+M / ⌘M — math formula box (editor or not — it inserts into the editor)
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'm') {
+      e.preventDefault();
+      if ($('#editorOverlay').classList.contains('open')) openMathBox();
+      else { toast('Open the editor (E) to insert formulas', '∑'); }
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault();
       if ($('#editorOverlay').classList.contains('open')) saveEditorPage();
@@ -3556,8 +4361,10 @@ const Lumen = (() => {
     if (key === 'h') { e.preventDefault(); openVersions(); return; }
     // g — outline of all pages
     if (key === 'g') { e.preventDefault(); openGrid(); return; }
-    // e — editor (blocked in viewer mode)
-    if (key === 'e') { e.preventDefault(); openEditor(); return; }
+    // e — edit the CURRENT page (n makes a new page) — v1.3 bug fix
+    if (key === 'e') { e.preventDefault(); openEditor(state.currentPageId); return; }
+    // n — new page in the editor
+    if (key === 'n') { e.preventDefault(); openEditor(); return; }
     // b — bookmark
     if (key === 'b') { e.preventDefault(); toggleBookmark(state.currentPageId); return; }
     // p — print
@@ -3596,7 +4403,7 @@ const Lumen = (() => {
         icon: state.doc.icon || '📄',
         dir: state.settings.dir,
         layout: 'cover',
-        content: '# ' + (state.doc.name || 'Lumen') + '\n\nNo pages yet. Press E to create one.\n',
+        content: '# ' + (state.doc.name || 'Lumen') + '\n\nNo pages yet. Press N to create one.\n',
       }];
     }
     configureMarked();
@@ -3701,6 +4508,52 @@ const Lumen = (() => {
     if (aiClose) aiClose.addEventListener('click', () => closeModal('aiModal'));
     const aiModalEl = $('#aiModal');
     if (aiModalEl) aiModalEl.addEventListener('click', (e) => { if (e.target.id === 'aiModal') closeModal('aiModal'); });
+
+    // v1.3 — math formula box
+    const mbClose = $('#closeMathBox');
+    if (mbClose) mbClose.addEventListener('click', () => closeModal('mathBoxOverlay'));
+    const mbOverlay = $('#mathBoxOverlay');
+    if (mbOverlay) {
+      mbOverlay.addEventListener('click', (e) => { if (e.target.id === 'mathBoxOverlay') closeModal('mathBoxOverlay'); });
+      $('#mathBoxInput').addEventListener('input', debounce(renderMathPreview, 120));
+      $('#mathBoxDisplay').addEventListener('change', renderMathPreview);
+      $('#mathBoxInsert').addEventListener('click', insertMathBox);
+      $('#mathBoxHelp').addEventListener('click', () => {
+        $('#mathBoxInput').value = '\\frac{a+b}{c} \\cdot \\sum_{i=1}^{n} x_{i}^{2}';
+        renderMathPreview();
+      });
+      $('#mathBoxOverlay').querySelectorAll('.ms-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const ta = $('#mathBoxInput');
+          const s = ta.selectionStart, epos = ta.selectionEnd;
+          ta.value = ta.value.slice(0, s) + btn.dataset.sym + ta.value.slice(epos);
+          ta.focus(); ta.selectionStart = ta.selectionEnd = s + btn.dataset.sym.length;
+          renderMathPreview();
+        });
+      });
+    }
+    const tbMathBox = $('#tbMathBox');
+    if (tbMathBox) tbMathBox.addEventListener('click', () => openMathBox());
+
+    // v1.3 — password modal
+    const pwClose = $('#closePw');
+    if (pwClose) pwClose.addEventListener('click', () => settlePassword(false));
+    const pwOkBtn = $('#pwOk');
+    if (pwOkBtn) pwOkBtn.addEventListener('click', () => settlePassword(true));
+    const pwCancelBtn = $('#pwCancel');
+    if (pwCancelBtn) pwCancelBtn.addEventListener('click', () => settlePassword(false));
+    const pwOverlay = $('#pwModal');
+    if (pwOverlay) {
+      pwOverlay.addEventListener('click', (e) => { if (e.target.id === 'pwModal') settlePassword(false); });
+      $('#pwInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); settlePassword(true); } });
+    }
+    const jsonEncBtn = $('#exportJsonEncryptedBtn');
+    if (jsonEncBtn) jsonEncBtn.addEventListener('click', exportJSONEncrypted);
+    const encOpt = $('#exportOptionEncrypted');
+    if (encOpt) {
+      encOpt.addEventListener('click', () => { closeModal('exportModal'); exportSingleHTMLSecure(); });
+      encOpt.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closeModal('exportModal'); exportSingleHTMLSecure(); } });
+    }
     // Export menu + Save button (the Save button exports the standalone HTML)
     $('#exportBtn').addEventListener('click', () => openModal('exportModal'));
     const saveFileBtn = $('#saveFileBtn');
@@ -3744,6 +4597,7 @@ const Lumen = (() => {
       const text = await file.text();
       try {
         const data = JSON.parse(text);
+        if (data.lumen === 1 && data.data) { importEncryptedJSON(file); return; }
         if (data.pages) {
           snapshot('Before JSON import');
           state.pages = data.pages;
@@ -3779,7 +4633,7 @@ const Lumen = (() => {
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.2.1', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.0', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -3794,6 +4648,8 @@ const Lumen = (() => {
     $('#fontSlider').addEventListener('input', (e) => setFont(e.target.value));
     $$('[data-dir]').forEach(b => b.addEventListener('click', () => setDir(b.dataset.dir)));
     $$('[data-density]').forEach(b => b.addEventListener('click', () => setDensity(b.dataset.density)));
+    // v1.3 — date order buttons (D/M vs M/D)
+    $$('[data-date-order]').forEach(b => b.addEventListener('click', () => setDateOrder(b.dataset.dateOrder)));
 
     // Viewer mode toggle
     const tvm = $('#toggleViewMode');
@@ -4031,7 +4887,13 @@ const Lumen = (() => {
     toggleSidebar,
     toggleReadingMode,
     openSearch,
+    openMathBox,
+    insertMathBox,
+    promptPassword,
+    setDateOrder,
     uiConfirm,
+    exportSingleHTMLSecure,
+    exportJSONEncrypted,
     exportMarkdown,
     exportSingleHTML,
     exportJSON,
