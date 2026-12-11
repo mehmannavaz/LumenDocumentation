@@ -399,6 +399,14 @@ body.reading-mode .sidebar, body.reading-mode .toc { opacity: 0; pointer-events:
 }
 .nav-item.bookmarked .nav-icon { color: var(--accent-text); }
 
+/* v1.3.13 — drag-and-drop reordering of the table of contents */
+.nav-item.dragging { opacity: .4; }
+.nav-item.drop-above { box-shadow: 0 -2px 0 0 var(--accent); }
+.nav-item.drop-below { box-shadow: 0 2px 0 0 var(--accent); }
+.grid-card.dragging { opacity: .4; }
+.grid-card.drop-above { box-shadow: 0 -3px 0 0 var(--accent); }
+.grid-card.drop-below { box-shadow: 0 3px 0 0 var(--accent); }
+
 /* Nested */
 .nav-children { margin-inline-start: 22px; border-inline-start: 1px solid var(--border); padding-inline-start: 6px; }
 .nav-children .nav-item { font-size: 12px; padding: 5px 10px; }
@@ -1268,6 +1276,71 @@ input[type="range"]::-moz-range-thumb {
 
 /* Audio / video / PDF embeds */
 .markdown audio { width: 100%; margin: 1em 0; border-radius: 8px; }
+
+/* ============================================================
+   v1.3.13 — CUSTOM VIDEO PLAYER (.lvp)
+   ============================================================ */
+.markdown .lvp, .lvp {
+  position: relative; display: block; margin: 1em 0; border-radius: 8px;
+  overflow: hidden; border: 1px solid var(--border); background: #000;
+  max-width: 100%;
+}
+.lvp video { display: block; max-width: 100%; width: 100%; height: auto; border: 0; margin: 0; border-radius: 0; }
+/* a scaled video may exceed its column: the wrapper lets it, page still scrolls */
+.lvp.lvp-scaled video { width: var(--lvp-scale, 100%); max-width: none; }
+
+.lvp-bar {
+  display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+  background: linear-gradient(to top, rgba(0,0,0,.88), rgba(0,0,0,.55));
+  color: #fff; font-size: 12px; flex-wrap: wrap;
+}
+.lvp-bar.lvp-hidden { display: none; }
+.lvp-btn {
+  background: transparent; border: 0; color: #fff; font-size: 13px;
+  min-width: 26px; height: 26px; border-radius: 6px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0 4px;
+}
+.lvp-btn:hover { background: rgba(255,255,255,.18); }
+.lvp-btn.on { background: var(--accent-dim); color: var(--accent-text); }
+.lvp-time { font-variant-numeric: tabular-nums; opacity: .95; white-space: nowrap; }
+.lvp-time .lvp-dur { opacity: .6; }
+.lvp-volume { display: inline-flex; align-items: center; gap: 4px; }
+.lvp-vol { width: 64px; accent-color: var(--accent); }
+.lvp-spacer { flex: 1; }
+.lvp-rate { cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.lvp-rate:hover { background: rgba(255,255,255,.18); }
+
+/* seek bar */
+.lvp-seek { padding: 6px 0 2px; flex-basis: 100%; outline: none; }
+.lvp-seek:focus .lvp-track { box-shadow: 0 0 0 2px var(--accent-dim); }
+.lvp-track { position: relative; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); cursor: pointer; }
+.lvp-buffer { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255,255,255,.45); border-radius: 3px; }
+.lvp-played { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); border-radius: 3px; }
+.lvp-knob { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); }
+
+/* scale chip + popup */
+.lvp-scalechip {
+  position: absolute; top: 8px; right: 8px; z-index: 2;
+  background: rgba(0,0,0,.65); color: #fff; font-size: 11px; padding: 2px 8px;
+  border-radius: 999px; pointer-events: none;
+}
+.lvp[data-scale="100"] .lvp-scalechip { display: none; }
+.lvp-scalepop {
+  position: absolute; top: 40px; right: 10px; z-index: 5;
+  background: var(--bg-2, #14171f); color: var(--fg, #c7ccd6);
+  border: 1px solid var(--border, #262b36); border-radius: 10px;
+  padding: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.5); width: 210px;
+}
+.lvp-scalepop-title { font-size: 11px; font-weight: 700; margin-bottom: 8px; letter-spacing: .4px; text-transform: uppercase; opacity: .8; }
+.lvp-scalepresets { display: flex; gap: 4px; margin-bottom: 8px; }
+.lvp-scalepresets button {
+  flex: 1; padding: 4px 0; font-size: 11.5px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border, #262b36); background: var(--bg, #0b0d12); color: inherit;
+}
+.lvp-scalepresets button.on { border-color: var(--accent); background: var(--accent-dim); }
+.lvp-scalepop input[type="range"] { width: 100%; accent-color: var(--accent); }
+.lvp-native video { max-width: 100%; }
+
 .markdown video { max-width: 100%; border-radius: 8px; margin: 1em 0; border: 1px solid var(--border); }
 .markdown .pdf-embed {
   margin: 1.2em 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;

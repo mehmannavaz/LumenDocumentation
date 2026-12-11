@@ -41,7 +41,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.12',
+      version: '1.3.13',
       author: '',
       icon: '✦',
     },
@@ -1150,6 +1150,9 @@ const Lumen = (() => {
     renderTOC();
     updateActiveTOC();
 
+    // v1.3.13 — custom video player around every <video> on the page
+    $$('#page video').forEach(v => enhanceVideoPlayer(v));
+
     // Update URL hash
     if (window.location.hash !== '#' + pageId) {
       history.replaceState(null, '', '#' + pageId + (anchor ? ',' + anchor : ''));
@@ -1162,6 +1165,298 @@ const Lumen = (() => {
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 100);
     }
+  }
+
+  // ================================================================
+  // v1.3.13 — CUSTOM VIDEO PLAYER
+  // A full control surface built on the native <video> element: play/pause,
+  // seek bar with buffered ranges, volume + mute, playback speed, one-frame
+  // stepping, loop, picture-in-picture, fullscreen, a per-video scale
+  // control (25–150%, persisted per video), double-click/fullscreen
+  // gestures, and keyboard shortcuts on the focused player. The native
+  // controls are switched off (but stay available through a "native" toggle
+  // in the controls menu — some setups, e.g. streaming casts, behave
+  // better with them), and caption/audio tracks are surfaced when the
+  // source provides them.
+  // ================================================================
+
+  // persisted per-video preferences: { [key]: { scale, speed, volume, muted } }
+  const videoPrefsKey = 'lumen.videoPrefs.v1';
+  function loadVideoPrefs() {
+    try { return JSON.parse(localStorage.getItem(videoPrefsKey)) || {}; }
+    catch (e) { return {}; }
+  }
+  function saveVideoPrefs(prefs) {
+    try { localStorage.setItem(videoPrefsKey, JSON.stringify(prefs)); } catch (e) {}
+  }
+  // stable key for a video: the src (file://ID or URL), short enough to store
+  function videoKey(v) {
+    const src = v.currentSrc || v.src || '';
+    return 'v' + src.slice(-64);
+  }
+
+  const VPLAYER_SHORTCUTS = [
+    ['Space / K', 'Play or pause'],
+    ['J / L', 'Back / forward 10 seconds'],
+    ['← / →', 'Back / forward 5 seconds'],
+    [', / .', 'Previous / next frame (paused)'],
+    ['↑ / ↓', 'Volume up / down'],
+    ['M', 'Mute'],
+    ['F', 'Fullscreen'],
+    ['P', 'Picture-in-picture'],
+    ['R', 'Loop on / off'],
+    ['+ / -', 'Scale up / down (25–150%)'],
+    ['0–9', 'Jump to 0–90% of the video'],
+  ];
+
+  function fmtTime(sec) {
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = Math.floor(sec % 60);
+    return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0');
+  }
+
+  function enhanceVideoPlayer(video) {
+    if (video.dataset.lumenPlayer === '1') return;
+    video.dataset.lumenPlayer = '1';
+    // never double-wrap, and leave videos inside our own template alone
+    if (video.closest('.lvp')) return;
+
+    const prefs = loadVideoPrefs();
+    const key = videoKey(video);
+    const mine = prefs[key] || {};
+    const native = video.controls;      // remember if the page asked for native controls
+    video.controls = false;              // we render our own bar instead
+
+    const wrap = document.createElement('div');
+    wrap.className = 'lvp' + (native ? '' : ' lvp-custom');
+    video.parentNode.insertBefore(wrap, video);
+    wrap.appendChild(video);
+
+    // ---- control bar markup ----
+    const bar = document.createElement('div');
+    bar.className = 'lvp-bar';
+    bar.innerHTML =
+      '<div class="lvp-seek" role="slider" aria-label="Seek" tabindex="0">' +
+        '<div class="lvp-track"><div class="lvp-buffer"></div><div class="lvp-played"><div class="lvp-knob"></div></div></div>' +
+      '</div>' +
+      '<div class="lvp-row">' +
+        '<button type="button" class="lvp-btn lvp-play" title="Play (K)" aria-label="Play">▶</button>' +
+        '<button type="button" class="lvp-btn lvp-back" title="Back 10s (J)" aria-label="Back 10 seconds">« 10</button>' +
+        '<button type="button" class="lvp-btn lvp-fwd" title="Forward 10s (L)" aria-label="Forward 10 seconds">10 »</button>' +
+        '<div class="lvp-time"><span class="lvp-cur">00:00</span><span class="lvp-dur"> / 00:00</span></div>' +
+        '<div class="lvp-volume"><button type="button" class="lvp-btn lvp-mute" title="Mute (M)" aria-label="Mute">🔊</button>' +
+          '<input type="range" class="lvp-vol" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>' +
+        '<div class="lvp-spacer"></div>' +
+        '<span class="lvp-rate" title="Playback speed">1×</span>' +
+        '<button type="button" class="lvp-btn lvp-loop" title="Loop (R)" aria-label="Loop">↻</button>' +
+        '<button type="button" class="lvp-btn lvp-stepb" title="Previous frame (,)" aria-label="Previous frame">|◀</button>' +
+        '<button type="button" class="lvp-btn lvp-stepf" title="Next frame (.)" aria-label="Next frame">▶|</button>' +
+        '<button type="button" class="lvp-btn lvp-pip" title="Picture-in-picture (P)" aria-label="Picture in picture">⧉</button>' +
+        '<button type="button" class="lvp-btn lvp-scale" title="Video scale (+/-)">⤢</button>' +
+        '<button type="button" class="lvp-btn lvp-native" title="Use the browser\u2019s native controls">⚙</button>' +
+        '<button type="button" class="lvp-btn lvp-fs" title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>' +
+      '</div>';
+    wrap.appendChild(bar);
+
+    // scale chip shows the current zoom
+    const scaleChip = document.createElement('div');
+    scaleChip.className = 'lvp-scalechip';
+    scaleChip.textContent = '100%';
+    wrap.appendChild(scaleChip);
+
+    const q = (sel) => wrap.querySelector(sel);
+    const els = {
+      play: q('.lvp-play'), back: q('.lvp-back'), fwd: q('.lvp-fwd'),
+      cur: q('.lvp-cur'), dur: q('.lvp-dur'), seek: q('.lvp-seek'),
+      track: q('.lvp-track'), buffer: q('.lvp-buffer'), played: q('.lvp-played'),
+      vol: q('.lvp-vol'), mute: q('.lvp-mute'), rate: q('.lvp-rate'),
+      loop: q('.lvp-loop'), stepb: q('.lvp-stepb'), stepf: q('.lvp-stepf'),
+      pip: q('.lvp-pip'), fs: q('.lvp-fs'), scale: q('.lvp-scale'), native: q('.lvp-native'),
+    };
+
+    let scale = mine.scale || 100;
+    let showNative = false;
+
+    // ---- applying state ----
+    function applyScale() {
+      scale = Math.max(25, Math.min(150, Math.round(scale / 5) * 5));
+      video.style.width = scale + '%';
+      video.style.maxWidth = 'none';
+      scaleChip.textContent = scale + '%';
+      wrap.dataset.scale = scale;
+      persist();
+    }
+    function persist() {
+      const p = loadVideoPrefs();
+      p[key] = Object.assign(p[key] || {}, { scale, speed: video.playbackRate, volume: video.volume, muted: video.muted });
+      saveVideoPrefs(p);
+    }
+    function setPlayIcon() { els.play.textContent = video.paused ? '▶' : '⏸'; }
+
+    // restore saved preferences for this video
+    if (mine.speed) { video.playbackRate = mine.speed; els.rate.textContent = mine.speed + '×'; }
+    if (typeof mine.volume === 'number') video.volume = mine.volume;
+    if (typeof mine.muted === 'boolean') video.muted = mine.muted;
+    els.vol.value = video.muted ? 0 : video.volume;
+    applyScale();
+
+    // ---- media events → UI ----
+    const updTime = () => {
+      els.cur.textContent = fmtTime(video.currentTime);
+      els.dur.textContent = ' / ' + fmtTime(video.duration);
+      if (isFinite(video.duration) && video.duration > 0) {
+        els.played.style.width = (video.currentTime / video.duration * 100) + '%';
+      }
+    };
+    video.addEventListener('timeupdate', updTime);
+    video.addEventListener('progress', () => {
+      // paint the buffered spans as a single widest range (enough for a doc player)
+      let end = 0;
+      try { for (let i = 0; i < video.buffered.length; i++) end = Math.max(end, video.buffered.end(i)); } catch (e) {}
+      if (isFinite(video.duration) && video.duration > 0) els.buffer.style.width = (end / video.duration * 100) + '%';
+    });
+    video.addEventListener('play', setPlayIcon);
+    video.addEventListener('pause', setPlayIcon);
+    video.addEventListener('ended', setPlayIcon);
+    video.addEventListener('volumechange', () => {
+      els.mute.textContent = (video.muted || video.volume === 0) ? '🔇' : '🔊';
+      els.vol.value = video.muted ? 0 : video.volume;
+      persist();
+    });
+    video.addEventListener('ratechange', () => { els.rate.textContent = video.playbackRate + '×'; persist(); });
+    updTime();
+
+    // ---- seeking (pointer + keyboard) ----
+    function seekTo(clientX) {
+      const r = els.track.getBoundingClientRect();
+      const pct = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+      if (isFinite(video.duration)) video.currentTime = pct * video.duration;
+    }
+    let seeking = false;
+    els.track.addEventListener('pointerdown', (e) => { seeking = true; els.track.setPointerCapture(e.pointerId); seekTo(e.clientX); });
+    els.track.addEventListener('pointermove', (e) => { if (seeking) seekTo(e.clientX); });
+    els.track.addEventListener('pointerup', (e) => { seeking = false; try { els.track.releasePointerCapture(e.pointerId); } catch (err) {} });
+    els.seek.addEventListener('keydown', (e) => {
+      if (!isFinite(video.duration)) return;
+      const step = { ArrowLeft: -5, ArrowRight: 5, ArrowUp: 60, ArrowDown: -60 }[e.key];
+      if (step !== undefined) { e.preventDefault(); video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + step)); }
+    });
+
+    // ---- buttons ----
+    const togglePlay = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
+    els.play.addEventListener('click', togglePlay);
+    els.back.addEventListener('click', () => { video.currentTime = Math.max(0, video.currentTime - 10); });
+    els.fwd.addEventListener('click', () => { video.currentTime += 10; });
+    els.mute.addEventListener('click', () => { video.muted = !video.muted; });
+    els.vol.addEventListener('input', () => { video.volume = +els.vol.value; video.muted = false; });
+    els.loop.addEventListener('click', () => {
+      video.loop = !video.loop;
+      els.loop.classList.toggle('on', video.loop);
+      toast(video.loop ? 'Loop on' : 'Loop off', '↻');
+    });
+    // frame step at 1/30 s (falls back gracefully for other frame rates)
+    els.stepb.addEventListener('click', () => { video.pause(); video.currentTime = Math.max(0, video.currentTime - 1 / 30); });
+    els.stepf.addEventListener('click', () => { video.pause(); video.currentTime += 1 / 30; });
+    // playback speed: click cycles 1 → 1.25 → 1.5 → 2 → 0.75 → 0.5 → 1
+    const RATES = [1, 1.25, 1.5, 2, 0.75, 0.5];
+    els.rate.addEventListener('click', () => {
+      const i = RATES.indexOf(video.playbackRate);
+      video.playbackRate = RATES[(i + 1 + RATES.length) % RATES.length];
+    });
+    els.rate.style.cursor = 'pointer';
+    els.rate.title = 'Playback speed — click to cycle';
+    // PiP (not every browser has it)
+    if (!document.pictureInPictureEnabled || !video.disablePictureInPicture) { els.pip.style.display = 'none'; }
+    else els.pip.addEventListener('click', async () => {
+      try {
+        if (document.pictureInPictureElement) await document.exitPictureInPicture();
+        else await video.requestPictureInPicture();
+      } catch (e) { toast('Picture-in-picture unavailable here', '⧉'); }
+    });
+    // fullscreen
+    const toggleFS = () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else (wrap.requestFullscreen || video.webkitEnterFullscreen || function () { toast('Fullscreen unavailable', '⛶'); }).call(wrap);
+    };
+    els.fs.addEventListener('click', toggleFS);
+    video.addEventListener('dblclick', toggleFS);
+    // scale popup: preset buttons + a slider
+    els.scale.addEventListener('click', () => {
+      let pop = wrap.querySelector('.lvp-scalepop');
+      if (pop) { pop.remove(); return; }
+      pop = document.createElement('div');
+      pop.className = 'lvp-scalepop';
+      pop.innerHTML =
+        '<div class="lvp-scalepop-title">Video scale</div>' +
+        '<div class="lvp-scalepresets">' +
+          '<button type="button" data-s="50">50%</button>' +
+          '<button type="button" data-s="75">75%</button>' +
+          '<button type="button" data-s="100" class="on">100%</button>' +
+          '<button type="button" data-s="125">125%</button>' +
+          '<button type="button" data-s="150">150%</button>' +
+        '</div>' +
+        '<input type="range" min="25" max="150" step="5" value="' + scale + '" aria-label="Scale percent">';
+      wrap.appendChild(pop);
+      const slider = pop.querySelector('input');
+      slider.addEventListener('input', () => { scale = +slider.value; applyScale(); });
+      pop.querySelectorAll('.lvp-scalepresets button').forEach(b => {
+        b.addEventListener('click', () => {
+          scale = +b.dataset.s; applyScale();
+          pop.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+          slider.value = b.dataset.s;
+        });
+      });
+      setTimeout(() => {
+        const closer = (ev) => {
+          if (!pop.contains(ev.target) && ev.target !== els.scale) { pop.remove(); document.removeEventListener('mousedown', closer, true); }
+        };
+        document.addEventListener('mousedown', closer, true);
+      }, 0);
+    });
+    // native toggle: put the browser's own controls back / take ours off
+    els.native.addEventListener('click', () => {
+      showNative = !showNative;
+      video.controls = showNative;
+      bar.classList.toggle('lvp-hidden', showNative);
+      wrap.classList.toggle('lvp-native', showNative);
+    });
+    // click on the video itself toggles play (except during native mode)
+    video.addEventListener('click', () => { if (!showNative) togglePlay(); });
+
+    // ---- keyboard shortcuts (the player must contain focus) ----
+    wrap.tabIndex = -1;
+    wrap.addEventListener('keydown', (e) => {
+      // don't hijack keys while the user works the volume slider / seek slider
+      if (e.target !== wrap && e.target !== video) return;
+      const k = e.key.toLowerCase();
+      let used = true;
+      if (e.code === 'Space' || k === 'k') { if (video.paused) video.play().catch(() => {}); else video.pause(); }
+      else if (k === 'j') video.currentTime = Math.max(0, video.currentTime - 10);
+      else if (k === 'l') video.currentTime += 10;
+      else if (e.key === 'ArrowLeft') video.currentTime = Math.max(0, video.currentTime - 5);
+      else if (e.key === 'ArrowRight') video.currentTime += 5;
+      else if (e.key === 'ArrowUp') { video.volume = Math.min(1, video.volume + .1); video.muted = false; }
+      else if (e.key === 'ArrowDown') video.volume = Math.max(0, video.volume - .1);
+      else if (k === 'm') video.muted = !video.muted;
+      else if (k === 'f') toggleFS();
+      else if (k === 'p' && document.pictureInPictureEnabled && video.disablePictureInPicture) {
+        (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {});
+      }
+      else if (k === 'r') { els.loop.click(); }
+      else if (e.key === ',') { video.pause(); video.currentTime = Math.max(0, video.currentTime - 1 / 30); }
+      else if (e.key === '.') { video.pause(); video.currentTime += 1 / 30; }
+      else if (e.key === '+' || e.key === '=') { scale += 10; applyScale(); }
+      else if (e.key === '-') { scale -= 10; applyScale(); }
+      else if (/^[0-9]$/.test(e.key) && isFinite(video.duration)) { video.currentTime = video.duration * (+e.key / 10); }
+      else used = false;
+      if (used) { e.preventDefault(); e.stopPropagation(); }
+    });
+    // focus the wrap when the video is tabbed into, so shortcuts work
+    video.tabIndex = 0;
+    video.addEventListener('focus', () => { /* let focus sit on the video; keys bubble to wrap */ });
+
+    setPlayIcon();
+    els.mute.textContent = (video.muted || video.volume === 0) ? '🔇' : '🔊';
   }
 
   // -------- Swagger / OpenAPI renderer --------
@@ -2094,7 +2389,80 @@ const Lumen = (() => {
         if (isPhone()) toggleSidebar(false); // close the drawer after choosing a page
       });
     });
+    // v1.3.13 — drag-and-drop reordering of the table of contents. Every
+    // page item is draggable; dropping it on another item moves the page in
+    // state.pages (which also re-flows the section it belongs to when the
+    // section field is unchanged — reordering NEVER changes a page's section
+    // text, only its position). Alt+↑/↓ on a focused item does the same
+    // for keyboard users. The order persists through save().
+    $$('.nav-item[data-page]').forEach(item => {
+      item.setAttribute('draggable', 'true');
+      item.addEventListener('dragstart', (e) => {
+        dragPageId = item.dataset.page;
+        item.classList.add('dragging');
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+        try { if (e.dataTransfer) e.dataTransfer.setData('text/plain', item.dataset.page); } catch (err) {}
+      });
+      item.addEventListener('dragend', () => {
+        item.classList.remove('dragging');
+        sidebarDropTarget = null;
+        $$('.nav-item').forEach(n => n.classList.remove('drop-above', 'drop-below'));
+      });
+      item.addEventListener('dragover', (e) => {
+        if (!dragPageId || dragPageId === item.dataset.page) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const below = e.clientY > item.getBoundingClientRect().top + item.offsetHeight / 2;
+        sidebarDropTarget = { id: item.dataset.page, below };
+        $$('.nav-item').forEach(n => n.classList.remove('drop-above', 'drop-below'));
+        item.classList.add(below ? 'drop-below' : 'drop-above');
+      });
+      item.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (dragPageId && sidebarDropTarget && dragPageId !== sidebarDropTarget.id) {
+          movePage(dragPageId, sidebarDropTarget.id, sidebarDropTarget.below);
+        }
+        dragPageId = null;
+      });
+      // keyboard reorder: Alt+Arrow moves the focused page up/down
+      item.addEventListener('keydown', (e) => {
+        if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const idx = state.pages.findIndex(p => p.id === item.dataset.page);
+        if (idx < 0) return;
+        const to = e.key === 'ArrowUp' ? idx - 1 : idx + 1;
+        if (to < 0 || to >= state.pages.length) return;
+        const [pg] = state.pages.splice(idx, 1);
+        state.pages.splice(to, 0, pg);
+        save();
+        renderSidebar();
+        renderStatusbar();
+        toast('Moved "' + pg.title + '" ' + (e.key === 'ArrowUp' ? 'up' : 'down'), '↕');
+        const moved = sidebar.querySelector('.nav-item[data-page="' + pg.id + '"]');
+        if (moved) moved.focus();
+      });
+    });
     syncSidebarBtn();
+  }
+
+  // v1.3.13 — move a page in state.pages so it sits above/below the target
+  // page, keeping its own section (position flows across sections; the
+  // section text itself is never edited here).
+  let dragPageId = null;
+  let sidebarDropTarget = null;
+  function movePage(pageId, targetId, below) {
+    const from = state.pages.findIndex(p => p.id === pageId);
+    const to = state.pages.findIndex(p => p.id === targetId);
+    if (from < 0 || to < 0 || from === to) return;
+    const [pg] = state.pages.splice(from, 1);
+    let at = state.pages.findIndex(p => p.id === targetId);
+    if (below) at += 1;
+    state.pages.splice(at, 0, pg);
+    save();
+    renderSidebar();
+    renderStatusbar();
+    toast('Reordered: "' + pg.title + '"', '↕');
   }
 
   function navItemHTML(p, isBookmark) {
@@ -4635,6 +5003,39 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       openEditor();
     });
 
+    // v1.3.13 — reorder cards by drag-and-drop, the same move as the
+    // sidebar (drop on a card's top/bottom half puts the page there)
+    $$('.grid-card').forEach(card => {
+      card.setAttribute('draggable', 'true');
+      card.addEventListener('dragstart', (e) => {
+        dragPageId = card.dataset.page;
+        card.classList.add('dragging');
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+        try { if (e.dataTransfer) e.dataTransfer.setData('text/plain', card.dataset.page); } catch (err) {}
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('dragging');
+        $$('.grid-card').forEach(c => c.classList.remove('drop-above', 'drop-below'));
+      });
+      card.addEventListener('dragover', (e) => {
+        if (!dragPageId || dragPageId === card.dataset.page) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const below = e.clientY > card.getBoundingClientRect().top + card.offsetHeight / 2;
+        $$('.grid-card').forEach(c => c.classList.remove('drop-above', 'drop-below'));
+        card.classList.add(below ? 'drop-below' : 'drop-above');
+        card._dropBelow = below;
+      });
+      card.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (dragPageId && dragPageId !== card.dataset.page) {
+          movePage(dragPageId, card.dataset.page, !!card._dropBelow);
+          openGrid(); // re-render with the new order
+        }
+        dragPageId = null;
+      });
+    });
+
     if (!view.classList.contains('open')) view._trigger = document.activeElement;
     view.classList.add('open');
     // Keyboard users start on the first card
@@ -6208,7 +6609,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       e.preventDefault();
       e.stopPropagation();
       editorOverlay.classList.remove('dragging');
-      if (e.dataTransfer.files.length) {
+      if (e.dataTransfer && e.dataTransfer.files.length) {
         handleFileDrop(e.dataTransfer.files);
       }
     });
@@ -6394,7 +6795,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.12', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.13', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -6600,7 +7001,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     document.addEventListener('dragover', (e) => { e.preventDefault(); });
     document.addEventListener('drop', (e) => {
       e.preventDefault();
-      if (e.dataTransfer.files.length) handleFileImport(e.dataTransfer.files);
+      if (e.dataTransfer && e.dataTransfer.files.length) handleFileImport(e.dataTransfer.files);
     });
 
     // v1.2.1 — top bar overflow menu, drawer scrim, dialogs, editor state

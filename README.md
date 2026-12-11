@@ -29,6 +29,8 @@
 - **Smart uploads** — media lives in IndexedDB (big!), large images auto-compress, old data migrates automatically
 - **Complete emoji picker** — all 3,773 Unicode 15.1 emoji (the iPhone keyboard set) with category tabs and CLDR keyword search
 - **Layout-independent shortcuts** — every hotkey matches the physical key, so Persian/Arabic/Russian keyboards keep them working
+- **Reorderable table of contents** — drag pages in the sidebar (or the grid) into any section; Alt+↑/↓ for keyboard
+- **Custom video player** — seek+buffer bar, volume, speed, loop, frame-step, PiP, fullscreen, keyboard shortcuts and a 50–150% scale control, all persisted per video
 - **Uploaded files manager** — Settings → Data lists every uploaded file with its exact raw and zipped size, the pages using it, delete and one-click clean-up of unused files, plus a storage overview (localStorage, snapshots, browser quota)
 - **Real saving** — **Ctrl+S** (or the 💾 top-bar button) downloads a fresh standalone copy from anywhere, even inside an exported file — works where the browser's own “save page” fails, so moving docs is moving one file
 - **Optional AI assist** — bring your own OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama…) to improve, fix, summarize, or translate selected text
@@ -106,6 +108,12 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 ## Screens
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
+
+## v1.3.13 — Reorder the table of contents, a real video player
+
+- **Drag-and-drop page reordering** in the sidebar and the grid view: drop a page anywhere in its own or another section; Alt+↑/↓ moves a focused page. Numbering, next/previous and search follow the new order; it persists.
+- **Custom video player** on every page video: seek bar with buffered preview, «10/10» skips, volume/mute, speed 0.5–2×, loop, frame-step (,/.), PiP (P), fullscreen (F/dblclick), Space/K/J/L/←→↑↓/M/0–9 shortcuts, and a native-controls toggle for casting setups.
+- **Video scale 50–150%** per video (presets or a 5%-step slider, +/− keys while focused); scale, speed, volume and mute persist per video across visits.
 
 ## v1.3.12 — Shortcuts on any keyboard, full emoji picker, real dictionary
 
