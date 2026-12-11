@@ -2266,7 +2266,7 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
 }
 .emoji-btn:hover { border-color: var(--accent); background: var(--accent-dim); }
 .emoji-picker {
-  position: absolute; z-index: 650; width: 272px; padding: 10px;
+  position: absolute; z-index: 650; width: 288px; padding: 10px;
   background: var(--bg-2, #14171f); color: var(--fg, #c7ccd6);
   border: 1px solid var(--border, #262b36); border-radius: 10px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .45);
@@ -2277,13 +2277,31 @@ body[data-theme="sepia"] :is(.hljs-tag .hljs-name, .hljs-name.tag, .hljs-tag) { 
   background: var(--bg, #0b0d12); color: inherit; outline: none;
 }
 .emoji-search:focus { border-color: var(--accent); }
-.emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; max-height: 208px; overflow-y: auto; }
+/* v1.3.12 — category tabs + grouped sections over the full Unicode catalog */
+.emoji-tabs {
+  display: flex; gap: 2px; flex-wrap: wrap; margin-bottom: 8px;
+}
+.emoji-tab {
+  min-width: 28px; height: 28px; padding: 0 7px; font-size: 14px;
+  border-radius: 6px; border: 1px solid transparent; background: transparent; color: inherit;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.emoji-tab:first-child { font-size: 9.5px; font-weight: 700; letter-spacing: .4px; }
+.emoji-tab:hover { background: var(--accent-dim); }
+.emoji-tab.active { border-color: var(--accent); background: var(--accent-dim); }
+.emoji-scroll { max-height: 264px; overflow-y: auto; }
+.emoji-section-title {
+  font-size: 10.5px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase;
+  color: var(--text-muted, #8b93a4); margin: 6px 0 4px;
+}
+.emoji-section:first-child .emoji-section-title { margin-top: 0; }
+.emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
 .emoji-opt {
   aspect-ratio: 1; font-size: 17px; border: 0; background: transparent; color: inherit;
   border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center;
 }
 .emoji-opt:hover { background: var(--accent-dim); }
-.emoji-empty { grid-column: 1 / -1; font-size: 12px; opacity: .65; padding: 8px 2px; }
+.emoji-empty { font-size: 12px; opacity: .65; padding: 8px 2px; }
 
 /* tour: step jump input */
 .tour-jump-bad { border-color: var(--c-danger) !important; color: var(--c-danger); }

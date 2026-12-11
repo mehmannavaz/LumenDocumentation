@@ -27,6 +27,8 @@
 - **Check for updates** — compares the GitHub copy with the current pages and applies a newer version
 - **Offline mode** — CDN libraries are cached on first visit; after that the file works with no network
 - **Smart uploads** — media lives in IndexedDB (big!), large images auto-compress, old data migrates automatically
+- **Complete emoji picker** — all 3,773 Unicode 15.1 emoji (the iPhone keyboard set) with category tabs and CLDR keyword search
+- **Layout-independent shortcuts** — every hotkey matches the physical key, so Persian/Arabic/Russian keyboards keep them working
 - **Uploaded files manager** — Settings → Data lists every uploaded file with its exact raw and zipped size, the pages using it, delete and one-click clean-up of unused files, plus a storage overview (localStorage, snapshots, browser quota)
 - **Real saving** — **Ctrl+S** (or the 💾 top-bar button) downloads a fresh standalone copy from anywhere, even inside an exported file — works where the browser's own “save page” fails, so moving docs is moving one file
 - **Optional AI assist** — bring your own OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama…) to improve, fix, summarize, or translate selected text
@@ -104,6 +106,12 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 ## Screens
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
+
+## v1.3.12 — Shortcuts on any keyboard, full emoji picker, real dictionary
+
+- **Shortcuts work on every keyboard layout** (Persian, Arabic, Russian…): they match the physical key (e.code), not the typed letter — same physical keys, same actions, on any layout.
+- **Emoji picker: the full Unicode 15.1 keyboard set — 3,773 emoji** (what an iPhone shows) in nine CLDR-ordered categories with tabs, each emoji searchable by its official CLDR keywords. Glyphs render from the platform font (Apple designs on Apple devices).
+- **Autocomplete dictionary: 9,865 words** (the most frequent English words) merged with the document's own words — the old 250-word list missed most ordinary words.
 
 ## v1.3.11 — Uploaded files manager, tidier settings
 

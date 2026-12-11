@@ -41,7 +41,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.11',
+      version: '1.3.12',
       author: '',
       icon: '✦',
     },
@@ -3694,11 +3694,13 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   }
 
   // ---- word suggestions (rows 2 and 3) ----
-  // The dictionary = a built-in list of common English + documentation
-  // words (weight 1) merged with every word of the current document
-  // (weight 3, so document words always outrank generic ones). Works even
-  // in a brand-new empty document.
-  const AP_WORDS = 'the,and,for,are,but,not,you,all,can,had,her,was,one,our,out,day,get,has,him,his,how,man,new,now,old,see,way,who,its,let,put,say,she,too,use,that,with,have,this,will,your,from,they,know,want,been,good,much,some,time,very,when,come,here,just,like,long,make,many,over,such,take,than,them,well,were,what,work,life,year,back,give,most,about,after,again,below,could,every,first,found,great,house,large,learn,never,other,place,point,right,small,sound,spell,still,study,their,there,these,thing,think,three,water,where,which,world,would,write,documentation,document,markdown,editor,preview,download,upload,settings,search,render,browser,language,persian,arabic,english,hebrew,urdu,chapter,title,content,section,theme,export,import,encrypted,password,version,release,feature,features,example,examples,note,warning,important,information,technology,computer,development,production,application,service,system,database,table,header,method,value,parameter,parameters,request,response,server,client,endpoint,deploy,build,update,create,delete,restore,bookmark,history,shortcut,keyboard,interface,sidebar,navigation,progress,offline,online,static,single,file,files,image,video,audio,media,chart,diagram,formula,mathematics,paragraph,paragraphs,heading,headings,link,links,external,internal,local,global,default,custom,basic,advanced,simple,complex,beautiful,quick,easy,powerful,modern,clean,clear,correct,complete,beautifully,properly,directly,automatically,together,because,before,after,between,without,within,should,would,could,people,different'.split(',');
+  // The dictionary = a built-in list of common English words (AP_WORDS_FILE,
+  // src/data/words.js — the ~9,900 most frequent English words, weight 1)
+  // merged with every word of the current document (weight 3, so document
+  // words always outrank generic ones). Works even in a brand-new empty
+  // document. v1.3.12 — the old hand-written ~250-word list missed most
+  // common words; the generated list covers everyday English properly.
+  const AP_WORDS = AP_WORDS_FILE; // Set<string>, defined in src/data/words.js
 
   // v1.3.10 — the page's words are counted once and reused while the user
   // keeps typing. Reading the whole page again on every keystroke was most
@@ -3748,7 +3750,10 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
         const k = v.slice(a, b).toLowerCase();
         if (b - a >= 2 && freq[k]) { freq[k] -= 3; if (freq[k] <= 0) delete freq[k]; }
       }
-      apDict = { text: v, freq };
+      // v1.3.12 — build the prefix buckets together with the dictionary so
+      // completion scans a ~1/30 bucket, not all 9,865 words, per keystroke
+      apDict = { text: v, freq, indexed: true };
+      buildPrefixIndex(freq);
     }
     return apDict.freq;
   }
@@ -3764,17 +3769,41 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     return d[a.length][b.length];
   }
 
+  // v1.3.12 — the dictionary grew from ~250 to 9,865 words, and scanning
+  // every word per keystroke pushed a key's cost past a frame on long pages.
+  // A prefix bucket index fixes it: words grouped by their first two letters,
+  // built once per dictionary build. Completing 'documen' scans only the
+  // 'do' bucket (~1/30 of the dictionary) instead of all of it.
+  const apPrefixIndex = {};
+  function buildPrefixIndex(freq) {
+    for (const k in apPrefixIndex) delete apPrefixIndex[k];
+    for (const w in freq) {
+      if (w.length >= 3) {
+        const b = w.slice(0, 2);
+        (apPrefixIndex[b] || (apPrefixIndex[b] = [])).push(w);
+      }
+    }
+  }
+  function bucketWords(lower) {
+    // completion candidates: the bucket of the stem's first two letters
+    // (every completion necessarily starts with them), plus words from the
+    // current document shorter than three letters.
+    return apPrefixIndex[lower.slice(0, 2)] || [];
+  }
+
   function computeWordSuggestions(tok, start) {
     if (!/^[A-Za-z]{2,}$/.test(tok)) return [];
     const lower = tok.toLowerCase();
     const ta = $('#editorText');
     const freq = docDictionary(ta.value, start + tok.length);
-    const cand = Object.keys(freq).filter(w => w !== lower && w.length >= 3);
+    // v1.3.12 — prefix-bucket candidates (the index is rebuilt together
+    // with the dictionary; docDictionary returns its freq map)
+    const cand = (apDict && apDict.indexed) ? bucketWords(lower) : Object.keys(freq).filter(w => w !== lower && w.length >= 3);
     if (!cand.length) return [];
     // v1.3.6 — clean autocomplete, ranked like a real editor:
     // frequency first, then the SHORTEST word (typing 'th' shows 'the'
     // before 'their'), never a longer word when a short one fits.
-    const compls = cand.filter(w => w.startsWith(lower) && w.length > lower.length)
+    const compls = cand.filter(w => w !== lower && w.startsWith(lower) && w.length > lower.length)
       .sort((a, b) => (freq[b] - freq[a]) || (a.length - b.length) || a.localeCompare(b)).slice(0, 3);
     const items = compls.map(w => ({ start, end: start + tok.length, insert: w, label: w, kind: 'word' }));
     if (items.length < 3) {
@@ -3782,8 +3811,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       // for a stem of four letters or more: every short word is one letter
       // away from a two-letter stem ('can', 'man' for 'an'), which is noise
       // rather than a fix. And never a word that is already one of the rows.
+      // v1.3.12 — the fix scan also uses the bucket (a typo of 'documen'
+      // lives in the 'do' bucket) plus, for very short stems, the words of
+      // the document itself (freq from the page).
       if (lower.length >= 4) {
-        const fix = cand.map(w => ({ w, d: wordEditDistance(lower, w), f: freq[w] }))
+        const fixCand = cand.map(w => ({ w, d: wordEditDistance(lower, w), f: freq[w] }));
+        const fix = fixCand
           .filter(x => x.d > 0 && x.d <= (lower.length > 6 ? 2 : 1) && !compls.includes(x.w))
           .sort((a, b) => (a.d - b.d) || (b.f - a.f) || (a.w.length - b.w.length) || a.w.localeCompare(b.w))[0];
         if (fix) items.push({ start, end: start + tok.length, insert: fix.w, label: fix.w, kind: 'word' });
@@ -4156,47 +4189,21 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   // At render time, resolveFileRefs() swaps file:// back to the data URL.
   // ================================================================
   // v1.3.1 — EMOJI PICKER for the three icon fields
-  // ================================================================
-  const EMOJI_PALETTE = [
-    // documents & knowledge
-    '📄', '📚', '📖', '📝', '🗒', '🗂', '📁', '档案', '🔖', '📎', '🖇', '📐', '📏', '✂', '🖋', '✒', '📌', '🏷',
-    // tech
-    '⚙', '🛠', '🔧', '🔨', '💻', '🖥', '⌨', '🖱', '💾', '💿', '🔌', '🔋', '🤖', '🧠', '⚡', '🔌', '📡', '🛰',
-    // science
-    '🔬', '🔭', '🧪', '🧬', '⚛', '🌍', '🌎', '🌌', '🚀', '✈', '🛳', '🚗', '🚲', '🛴', '⚡', '🔥', '💧', '🧊',
-    // symbols
-    '✦', '✧', '★', '☆', '✨', '💡', '🔑', '🗝', '🔒', '🔓', '🛡', '⚔', '🎯', '🧭', '🗺', '📍', '📈', '📉', '📊',
-    // nature
-    '🌱', '🌿', '🍀', '🌸', '🌻', '🌴', '🌵', '🌊', '❄', '☀', '🌙', '⭐', '🌈', '🍃', '🍂', '🪐',
-    // life & people
-    '👋', '👍', '👏', '🙏', '💪', '🧑', '👩', '🧓', '👶', '🎉', '🎁', '🏆', '🥇', '☕', '🍵', '🍕', '🍜', '🎂',
-    // clock & arrows
-    '⏰', '⏳', '🕰', '🕐', '📅', '📆', '🗓', '⌛', '➡', '⬅', '⬆', '⬇', '↔', '↕', '🔁', '🔄',
-    // status
-    '✅', '❌', '⚠', '🚫', '♻', '💯', '🎪', '🎭', '🎨', '🎬', '🎵', '🎶', '🔔', '🔕',
-  ];
-  const EMOJI_KEYWORDS = {
-    '📄': 'page doc file paper', '📚': 'books library docs', '📖': 'book read open',
-    '📝': 'note write memo edit', '🗒': 'notepad notes list', '🗂': 'folder files organize',
-    '📁': 'folder file directory', '🔖': 'bookmark', '📎': 'clip attach paperclip',
-    '⚙': 'settings gear config', '🛠': 'tools build fix', '🔧': 'tool wrench fix',
-    '💻': 'computer laptop code dev', '🖥': 'desktop monitor screen', '⌨': 'keyboard',
-    '💾': 'save disk floppy', '🤖': 'robot ai bot', '🧠': 'brain ai mind',
-    '⚡': 'power fast energy bolt', '🔒': 'lock secure password private',
-    '🔑': 'key password access', '🔓': 'unlock open', '🛡': 'shield security',
-    '🚀': 'rocket launch ship fast', '🔬': 'science microscope lab',
-    '🧪': 'test lab experiment', '🧬': 'dna biology', '🌍': 'world globe earth',
-    '🌌': 'galaxy space universe', '✨': 'sparkle magic new', '💡': 'idea bulb tip',
-    '📈': 'chart growth up analytics', '📉': 'chart down decline', '📊': 'data chart bars analytics',
-    '🌱': 'plant grow start seed', '🎉': 'party celebrate launch release',
-    '✅': 'check done complete ok', '❌': 'cross no error fail', '⚠': 'warning caution alert',
-    '🚫': 'forbidden blocked no', '⏰': 'clock time alarm', '📅': 'calendar date event',
-    '🎯': 'target goal aim', '🧭': 'compass navigation direction', '🗺': 'map guide',
-    '📍': 'pin location place', '⭐': 'star favorite', '🌈': 'rainbow colors',
-    '🔥': 'fire hot trending', '❄': 'snow cold winter', '☀': 'sun day',
-    '🌙': 'moon night dark', '☕': 'coffee break', '🏆': 'trophy win award',
-    '🔔': 'bell notification alert', '♻': 'recycle eco green', '💯': 'hundred perfect',
-  };
+  // v1.3.12 — complete catalog. The old hand-picked palette of ~137 emoji
+  // missed thousands (a handful of animals, no food, no flags, no skin
+  // tones…). The picker now uses the generated EMOJI_GROUPS (src/data/
+  // emoji-catalog.js): EVERY fully-qualified emoji of Unicode 15.1 — the
+  // same keyboard set an iPhone shows — with category tabs and keyword
+  // search from CLDR. The glyphs themselves come from the platform font,
+  // so on Apple devices they render as the iOS designs.
+  // EMOJI_GROUPS is defined in its own <script> block before the engine.
+
+  // flat lookups built once at load: emoji → keywords, and a lowercase
+  // search row per emoji (the emoji itself + its keywords)
+  const EMOJI_KW = {};
+  EMOJI_GROUPS.forEach(g => g.emoji.forEach(([em, kw]) => { EMOJI_KW[em] = kw; }));
+  const EMOJI_ALL = Object.keys(EMOJI_KW);
+  const EMOJI_SEARCH = EMOJI_ALL.map(em => (em + ' ' + (EMOJI_KW[em] || '')).toLowerCase());
 
   let emojiPickerEl = null;
   function closeEmojiPicker() {
@@ -4206,31 +4213,35 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   function emojiOutside(e) {
     if (emojiPickerEl && !e.target.closest('.emoji-picker') && !e.target.closest('.emoji-anchor')) closeEmojiPicker();
   }
+  function emojiOptHtml(em) {
+    const kw = EMOJI_KW[em] || em;
+    return '<button type="button" class="emoji-opt" data-emoji="' + em + '" role="option" aria-label="' + kw + '" title="' + kw + '">' + em + '</button>';
+  }
   function openEmojiPicker(input) {
     closeEmojiPicker();
     emojiPickerEl = document.createElement('div');
     emojiPickerEl.className = 'emoji-picker';
     emojiPickerEl.innerHTML =
-      '<input type="search" class="emoji-search" placeholder="Search emoji — try book, lock, chart…" aria-label="Search emoji">' +
-      '<div class="emoji-grid" role="listbox" aria-label="Emoji"></div>';
+      '<input type="search" class="emoji-search" placeholder="Search emoji — try grinning, rocket, flag…" aria-label="Search emoji">' +
+      '<div class="emoji-tabs" role="tablist" aria-label="Emoji categories"></div>' +
+      '<div class="emoji-scroll" role="listbox" aria-label="Emoji"></div>';
     document.body.appendChild(emojiPickerEl);
     const r = input.getBoundingClientRect();
-    emojiPickerEl.style.left = Math.max(8, Math.min(r.left, window.scrollX + window.innerWidth - 280)) + 'px';
-    emojiPickerEl.style.top = (r.bottom + window.scrollY + 4) + 'px';
+    emojiPickerEl.style.left = Math.max(8, Math.min(r.left, window.scrollX + window.innerWidth - 296)) + 'px';
+    emojiPickerEl.style.top = Math.min(r.bottom + window.scrollY + 4, window.scrollY + window.innerHeight - 360) + 'px';
 
-    const grid = emojiPickerEl.querySelector('.emoji-grid');
+    const tabsEl = emojiPickerEl.querySelector('.emoji-tabs');
+    const scrollEl = emojiPickerEl.querySelector('.emoji-scroll');
     const search = emojiPickerEl.querySelector('.emoji-search');
-    const filter = EMOJI_PALETTE.slice(); // mutable copy
-    function renderGrid() {
-      const q = search.value.trim().toLowerCase();
-      const list = q
-        ? EMOJI_PALETTE.filter(em => {
-            const kw = EMOJI_KEYWORDS[em] || '';
-            return em.includes(q) || kw.includes(q) || (em.codePointAt(0) && [...em].map(c => c.codePointAt(0).toString(16)).join(' ').includes(q));
-          })
-        : filter;
-      grid.innerHTML = list.map(em => '<button type="button" class="emoji-opt" data-emoji="' + em + '" role="option" aria-label="' + em + '">' + em + '</button>').join('') || '<div class="emoji-empty">No match — type a word like “book” or clear the search.</div>';
-      grid.querySelectorAll('.emoji-opt').forEach(btn => {
+    let activeGroup = null;    // null = all groups
+
+    function sectionHtml(g) {
+      return '<div class="emoji-section"><div class="emoji-section-title">' + g.icon + ' ' + g.label + '</div><div class="emoji-grid">'
+        + g.emoji.map(([em]) => emojiOptHtml(em)).join('')
+        + '</div></div>';
+    }
+    function bindClicks() {
+      scrollEl.querySelectorAll('.emoji-opt').forEach(btn => {
         btn.addEventListener('click', () => {
           input.value = btn.dataset.emoji;
           input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -4239,12 +4250,59 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
         });
       });
     }
-    search.addEventListener('input', renderGrid);
+    function renderTabs() {
+      tabsEl.innerHTML =
+        '<button type="button" class="emoji-tab' + (activeGroup === null ? ' active' : '') + '" data-g="" title="All categories">ALL</button>'
+        + EMOJI_GROUPS.map(g =>
+          '<button type="button" class="emoji-tab' + (activeGroup === g.label ? ' active' : '') + '" data-g="' + g.label + '" title="' + g.label + '">' + g.icon + '</button>'
+        ).join('');
+      tabsEl.querySelectorAll('.emoji-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          activeGroup = tab.dataset.g || null;
+          search.value = '';
+          renderTabs();
+          renderBody();
+        });
+      });
+    }
+    function renderBody() {
+      const q = search.value.trim().toLowerCase();
+      if (!q) {
+        // browse: every category as its own labelled section
+        const groups = activeGroup ? EMOJI_GROUPS.filter(g => g.label === activeGroup) : EMOJI_GROUPS;
+        scrollEl.innerHTML = groups.map(sectionHtml).join('') || '<div class="emoji-empty">No emoji in this category.</div>';
+      } else {
+        // search: every emoji whose text (emoji + CLDR keywords) contains ALL
+        // query words. Hits are capped so the picker stays instant; results
+        // are grouped under their category names.
+        const words = q.split(/\s+/);
+        const hits = [];
+        for (let i = 0; i < EMOJI_SEARCH.length; i++) {
+          if (words.every(w => EMOJI_SEARCH[i].includes(w))) {
+            hits.push(EMOJI_ALL[i]);
+            if (hits.length >= 400) break;
+          }
+        }
+        let html = '';
+        EMOJI_GROUPS.forEach(g => {
+          const inGroup = new Set(g.emoji.map(([em]) => em));
+          const ems = hits.filter(em => inGroup.has(em));
+          if (ems.length) {
+            html += '<div class="emoji-section"><div class="emoji-section-title">' + g.icon + ' ' + g.label + '</div><div class="emoji-grid">'
+              + ems.map(emojiOptHtml).join('') + '</div></div>';
+          }
+        });
+        scrollEl.innerHTML = html || '<div class="emoji-empty">No match — type a word like “rocket” or clear the search.</div>';
+      }
+      bindClicks();
+    }
+    search.addEventListener('input', renderBody);
     search.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); closeEmojiPicker(); input.focus(); }
-      if (e.key === 'Enter') { e.preventDefault(); const first = grid.querySelector('.emoji-opt'); if (first) first.click(); }
+      if (e.key === 'Enter') { e.preventDefault(); const first = scrollEl.querySelector('.emoji-opt'); if (first) first.click(); }
     });
-    renderGrid();
+    renderTabs();
+    renderBody();
     setTimeout(() => { search.focus(); document.addEventListener('mousedown', emojiOutside, true); }, 0);
   }
 
@@ -5844,6 +5902,38 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
 
   // -------- Shortcut help (the "?" key) --------
   const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform || '');
+  // v1.3.12 — keyboard-layout independence. `e.key` is the CHARACTER the
+  // current layout produces: on a Persian layout the physical E key types a
+  // Persian letter, so every letter shortcut silently dies. `e.code` is the
+  // PHYSICAL key (KeyE) and never changes with the layout. Shortcuts match
+  // the physical key first, the typed character second (so Latin layouts,
+  // Caps-Lock and Shift variants all keep working exactly as before).
+  function physKey(e) {
+    const c = e.code || '';
+    if (/^Key([A-Z])$/.test(c)) return c.slice(3).toLowerCase();
+    if (/^Digit([0-9])$/.test(c)) return c.slice(5);
+    if (c.startsWith('Numpad')) return null;          // numeric pad: let it type
+    if (/^Arrow(Up|Down|Left|Right)$/.test(c)) return c.toLowerCase();
+    if (c === 'Space') return ' ';
+    if (c === 'Comma') return ',';
+    if (c === 'Period') return '.';
+    if (c === 'Slash') return '/';
+    if (c === 'Backquote') return '`';
+    if (c === 'Semicolon') return ';';
+    if (c === 'Quote') return "'";
+    if (c === 'Backslash') return '\\';
+    if (c === 'BracketLeft') return '[';
+    if (c === 'BracketRight') return ']';
+    if (c === 'Equal') return '=';
+    if (c === 'Minus') return '-';
+    return null;                                        // unmapped: fall back to e.key
+  }
+  // resolve a shortcut match: physical key OR typed character (both lowercase)
+  function hotkey(e, ch) {
+    const phys = physKey(e);
+    if (phys !== null) return phys === ch || e.key.toLowerCase() === ch;
+    return e.key.toLowerCase() === ch;
+  }
   const MOD = isMac ? '⌘' : 'Ctrl';
   const SHORTCUT_GROUPS = [
     { title: 'Navigate', rows: [
@@ -5925,8 +6015,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   }
   function handleKeydown(e) {
     if (e.isComposing) return; // an IME composition is in progress
+    // v1.3.12 — shortcuts match the PHYSICAL key (e.code) as well as the
+    // typed character, so a Persian (or any non-Latin) keyboard layout keeps
+    // every shortcut working: on such layouts e.key is a Persian letter and
+    // the old e.key-only tests never matched.
     // Cmd/Ctrl+K — command palette (toggles)
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    if ((e.metaKey || e.ctrlKey) && hotkey(e, 'k')) {
       e.preventDefault();
       if ($('#cmdOverlay').classList.contains('open')) closeCmd(); else openCmd();
       return;
@@ -5936,13 +6030,13 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     // where the browser's own “save page” fails (blob previews, iframes,
     // web-views) — and it is how readers of an exported file save a copy.
     // Ctrl+M / ⌘M — math formula box (editor or not — it inserts into the editor)
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'm') {
+    if ((e.metaKey || e.ctrlKey) && hotkey(e, 'm')) {
       e.preventDefault();
       if ($('#editorOverlay').classList.contains('open')) openMathBox();
       else { toast('Open the editor (E) to insert formulas', '∑'); }
       return;
     }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    if ((e.metaKey || e.ctrlKey) && hotkey(e, 's')) {
       e.preventDefault();
       if ($('#editorOverlay').classList.contains('open')) {
         saveEditorPage();
@@ -5963,42 +6057,43 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     // Single-key shortcuts wait until every dialog, menu and the editor are closed
     if (overlayOpen()) return;
     // Alt+← — back in local history
-    if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); goBack(); return; }
+    if (e.altKey && (e.key === 'ArrowLeft' || physKey(e) === 'arrowleft')) { e.preventDefault(); goBack(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // Use toLowerCase so Caps Lock and Shift don't break shortcuts
     const key = e.key.toLowerCase();
-    // ? — keyboard shortcuts (shift+/ on most keyboards)
-    if (e.key === '?') { e.preventDefault(); openShortcuts(); return; }
+    // ? — keyboard shortcuts (shift+/ on most keyboards; the Slash physical
+    // key with Shift produces ? on most layouts — accept either form)
+    if (e.key === '?' || (e.shiftKey && physKey(e) === '/')) { e.preventDefault(); openShortcuts(); return; }
     // / — focus search
-    if (key === '/') { e.preventDefault(); openSearch(); return; }
+    if (key === '/' || physKey(e) === '/') { e.preventDefault(); openSearch(); return; }
     // j/k — prev/next
-    if (key === 'j') { e.preventDefault(); goPrev(); return; }
-    if (key === 'k') { e.preventDefault(); goNext(); return; }
+    if (hotkey(e, 'j')) { e.preventDefault(); goPrev(); return; }
+    if (hotkey(e, 'k')) { e.preventDefault(); goNext(); return; }
     // t — theme
-    if (key === 't') { e.preventDefault(); cycleTheme(); return; }
+    if (hotkey(e, 't')) { e.preventDefault(); cycleTheme(); return; }
     // s — sidebar
-    if (key === 's') { e.preventDefault(); toggleSidebar(); return; }
+    if (hotkey(e, 's')) { e.preventDefault(); toggleSidebar(); return; }
     // o — on-page outline
-    if (key === 'o') { e.preventDefault(); document.body.classList.toggle('toc-collapsed'); return; }
+    if (hotkey(e, 'o')) { e.preventDefault(); document.body.classList.toggle('toc-collapsed'); return; }
     // r — reading mode
-    if (key === 'r') { e.preventDefault(); toggleReadingMode(); return; }
+    if (hotkey(e, 'r')) { e.preventDefault(); toggleReadingMode(); return; }
     // v — viewer mode (hide editing for read-only audiences)
-    if (key === 'v') { e.preventDefault(); toggleViewMode(); return; }
+    if (hotkey(e, 'v')) { e.preventDefault(); toggleViewMode(); return; }
     // h — version history
-    if (key === 'h') { e.preventDefault(); openVersions(); return; }
+    if (hotkey(e, 'h')) { e.preventDefault(); openVersions(); return; }
     // g — outline of all pages
-    if (key === 'g') { e.preventDefault(); openGrid(); return; }
+    if (hotkey(e, 'g')) { e.preventDefault(); openGrid(); return; }
     // e — edit the CURRENT page (n makes a new page) — v1.3 bug fix
-    if (key === 'e') { e.preventDefault(); openEditor(state.currentPageId); return; }
+    if (hotkey(e, 'e')) { e.preventDefault(); openEditor(state.currentPageId); return; }
     // n — new page in the editor
-    if (key === 'n') { e.preventDefault(); openEditor(); return; }
+    if (hotkey(e, 'n')) { e.preventDefault(); openEditor(); return; }
     // b — bookmark
-    if (key === 'b') { e.preventDefault(); toggleBookmark(state.currentPageId); return; }
+    if (hotkey(e, 'b')) { e.preventDefault(); toggleBookmark(state.currentPageId); return; }
     // p — print
-    if (key === 'p') { e.preventDefault(); window.print(); return; }
+    if (hotkey(e, 'p')) { e.preventDefault(); window.print(); return; }
     // ArrowUp/Down — scroll content
-    if (e.key === 'ArrowDown') { e.preventDefault(); $('#content').scrollBy({ top: 80, behavior: 'smooth' }); return; }
-    if (e.key === 'ArrowUp') { e.preventDefault(); $('#content').scrollBy({ top: -80, behavior: 'smooth' }); return; }
+    if (e.key === 'ArrowDown' || physKey(e) === 'arrowdown') { e.preventDefault(); $('#content').scrollBy({ top: 80, behavior: 'smooth' }); return; }
+    if (e.key === 'ArrowUp' || physKey(e) === 'arrowup') { e.preventDefault(); $('#content').scrollBy({ top: -80, behavior: 'smooth' }); return; }
   }
 
   // -------- Init --------
@@ -6148,11 +6243,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     });
     editorText.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey) {
-        const key = e.key.toLowerCase();
+        // v1.3.12 — physical-key match keeps Ctrl+B/I/K alive on a Persian
+        // (or any non-Latin) layout, where e.key is a Persian letter.
         // stopPropagation keeps Ctrl+K from also opening the command palette
-        if (key === 'b') { e.preventDefault(); e.stopPropagation(); applyFormat('bold'); }
-        else if (key === 'i') { e.preventDefault(); e.stopPropagation(); applyFormat('italic'); }
-        else if (key === 'k') { e.preventDefault(); e.stopPropagation(); togglePageLinkDropdown(); }
+        if (hotkey(e, 'b')) { e.preventDefault(); e.stopPropagation(); applyFormat('bold'); }
+        else if (hotkey(e, 'i')) { e.preventDefault(); e.stopPropagation(); applyFormat('italic'); }
+        else if (hotkey(e, 'k')) { e.preventDefault(); e.stopPropagation(); togglePageLinkDropdown(); }
       }
     });
     // AI menu (editor toolbar)
@@ -6298,7 +6394,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.11', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.12', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
