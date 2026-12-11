@@ -16,7 +16,8 @@
 - **Flowcharts** — `:::flow` with 4 shapes (square / circle / diamond / hexagon), 4 directions (`> < ^ v`), edge labels, and auto-organizing layout
 - **Clickable walkthroughs** — `:::tour` turns screenshots into an interactive demo: readers click hotspots to move between steps (show an app *in work* using only images)
 - **Embeds** — `:::embed` for sandboxed external pages and videos; **drop a `.html` file into the editor to embed it as a live page** (with open / save actions) that survives export
-- **RTL & Persian** — full right-to-left UI with per-page direction detection
+- **RTL & Persian** — Auto direction by default: every block aligns by its own text (Persian and Arabic right-to-left, the rest left-to-right, code always left-to-right); LTR and RTL switch the whole interface
+- **Suggestions as you type** — the list appears with the keystroke (about 10 ms on a 200 KB page); Tab accepts a date, a time, a curl block or a word completion
 - **5 themes** + accent color picker + custom CSS (Settings → Customization)
 - **Instant search & command palette** (⌘K)
 - **Viewer mode** (V) — hide every editing control when you hand the file to readers
@@ -102,6 +103,16 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 ## Screens
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
+
+## v1.3.10 — Instant suggestions, Auto direction by default
+
+- **Suggestions appear with the keystroke**: the list used to wait 350 ms after the last key and then read the whole page again. It is now refreshed on every key and the words of the page are counted once and reused — key to list takes 2 ms on a 5 KB page, 5 ms on 50 KB and 11 ms on 200 KB (v1.3.9: 354, 369 and 432 ms, same machine). Word suggestions complete Latin words.
+- **Persian text on the right while editing an existing page**: a page saved under the old default kept the direction LTR, and the editor preview obeyed it, so `## تست` or `> فارسی` typed into an existing page stayed on the left. The preview now follows the text being edited, block by block.
+- **Auto (per block) is the default direction**. A profile written by an earlier version is switched to Auto once; a profile set to RTL keeps it (RTL was never a default), while LTR — the old default — cannot be told apart from a choice and has to be picked again if wanted.
+- **Old pages read per block too**: the direction stored with a page is no longer read in Auto mode, so pages saved by earlier versions align by their text without being opened and saved again. In the LTR and RTL modes it still wins.
+- **Callouts and data tables follow the author's text**: their app-written English ("Tip", the search bar) used to decide the direction and left a Persian callout on the left.
+- **The open page follows a change of direction at once**; the status bar updates after saving an existing page; no word is listed twice in the suggestions; quote corners follow the side of the quote's bar.
+- **Verified** with 81 checks (editing and viewing a page saved by v1.3.9, every kind of block on an all-Persian page, the one-time switch of old profiles, the content and placement of the suggestion list, its timing on 5 KB / 50 KB / 200 KB pages) and by rerunning the suites of v1.3.3 to v1.3.9 (169 checks).
 
 ## v1.3.9 — Saving pushes to GitHub
 

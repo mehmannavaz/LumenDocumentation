@@ -21,7 +21,11 @@ const Lumen = (() => {
     settings: {
       theme: 'midnight',
       font: 16,
-      dir: 'ltr',
+      // v1.3.10 — Auto (per block) is the default: every paragraph follows its
+      // own text, Persian/Arabic blocks read right-to-left, the rest LTR.
+      dir: 'auto',
+      // false until the profile has been moved to that default once (see load)
+      autoDirDefault: false,
       density: 'comfortable',
       // --- new settings (v1.1) ---
       viewMode: false,          // read-only mode for viewers
@@ -37,7 +41,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.9',
+      version: '1.3.10',
       author: '',
       icon: '✦',
     },
@@ -221,6 +225,15 @@ const Lumen = (() => {
       });
       Object.assign(state.settings, s);
     } catch (e) { /* storage blocked — keep defaults / embedded settings */ }
+    // v1.3.10 — Auto (per block) replaced LTR as the default direction. A
+    // profile written by an older version cannot tell a chosen LTR from the
+    // old default, so it is moved to Auto once (the same goes for the
+    // settings embedded in a file exported by one). RTL is never a default:
+    // it was picked on purpose and is kept. A fresh profile is already Auto.
+    if (!state.settings.autoDirDefault) {
+      if (state.settings.dir !== 'rtl') state.settings.dir = 'auto';
+      state.settings.autoDirDefault = true;
+    }
   }
 
   // Write every in-memory file into IndexedDB (used on import / migration / embedded boot)
@@ -996,11 +1009,17 @@ const Lumen = (() => {
 
     const prev = state.pages[idx - 1];
     const next = state.pages[idx + 1];
-    // v1.3.2 — direction: explicit page.dir wins; setting 'auto' means the
-    // content container and each top-level block carry dir="auto", so
-    // Persian/Arabic paragraphs align RTL by their own content and the
-    // rest stays LTR. Interface stays LTR in auto mode.
-    const pageDir = page.dir || (state.settings.dir === 'auto' ? 'auto' : null) || detectDirection(page.content || '') || state.settings.dir;
+    // v1.3.2 — direction: in ltr/rtl modes the page's stored direction wins;
+    // setting 'auto' means the content container and each top-level block
+    // carry dir="auto", so Persian/Arabic paragraphs align RTL by their own
+    // content and the rest stays LTR. Interface stays LTR in auto mode.
+    // v1.3.10 — in auto mode the stored direction no longer wins. It is never
+    // picked for a single page: it is the direction the page was saved with,
+    // and every page saved under the old default carries 'ltr'. As Auto is
+    // the default now, that pin would keep the Persian lines of those pages
+    // on the left until each page had been opened and saved again.
+    const pageDir = state.settings.dir === 'auto' ? 'auto'
+      : (page.dir || detectDirection(page.content || '') || state.settings.dir);
     const dirAttr = pageDir === 'rtl' ? 'dir="rtl"' : (pageDir === 'auto' ? 'dir="auto"' : 'dir="ltr"');
     // Arrows follow the reading direction: "previous" sits at the start edge
     const rtl = pageDir === 'rtl';
@@ -1654,11 +1673,35 @@ const Lumen = (() => {
   // v1.3.2 — when direction is 'auto', each top-level block in the content
   // area gets dir="auto": the browser aligns each block by its own first
   // strong character. Persian/Arabic text → RTL, everything else → LTR.
+  // v1.3.10 — the script of the first letter in a text: the rule the browser
+  // applies to dir="auto" (letters only — digits and punctuation are neutral).
+  function firstStrongDirection(text) {
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if ((c >= 0x590 && c <= 0x8FF) || (c >= 0xFB50 && c <= 0xFEFF)) return 'rtl';
+      if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 0xC0 && c <= 0x24F) || (c >= 0x370 && c <= 0x52F)) return 'ltr';
+    }
+    return '';
+  }
   function applyAutoDirection(container) {
     if (!container) return;
-    const area = container.querySelector('.markdown, .page-content') || container;
+    // the element that holds the blocks: the container itself when it is the
+    // text area (the editor preview), otherwise the text area inside it
+    const area = container.matches('.markdown, .page-content') ? container
+      : (container.querySelector('.markdown, .page-content') || container);
     [...area.children].forEach(el => {
       if (/^(STYLE|SCRIPT|BUTTON|INPUT|TEXTAREA|SELECT|IFRAME|SVG|CANVAS)$/.test(el.tagName)) return;
+      // v1.3.10 — a callout opens with a title the app writes ("Tip",
+      // "Warning") and a data table with its search bar. Read by dir="auto",
+      // those English words decided the direction and a Persian callout
+      // stayed on the left. The author's text decides instead: the body of
+      // the callout, the CSV of the data table.
+      const body = el.querySelector(':scope > .callout-body');
+      let own = body ? body.textContent : '';
+      if (!own && el.classList.contains('datatable') && el.dataset.csv) {
+        try { own = decodeURIComponent(el.dataset.csv); } catch (e) { /* not decodable: leave it to the browser */ }
+      }
+      if (own) { el.setAttribute('dir', firstStrongDirection(own) || 'auto'); return; }
       if (!el.hasAttribute('dir')) el.setAttribute('dir', 'auto');
     });
   }
@@ -2075,7 +2118,13 @@ const Lumen = (() => {
     pageEl.title = page.title; // full title on hover, in case it is truncated
     $('#statusWords').textContent = `${wordCount(page.content || '').toLocaleString()} words`;
     $('#statusReading').textContent = `${readingTime(page.content || '')} min read`;
-    $('#statusLang').textContent = (page.dir || state.settings.dir).toUpperCase();
+    // v1.3.10 — Auto (per block) is the default; the chip then also names
+    // the direction the page mostly reads in. A page's stored direction is
+    // only read in ltr/rtl modes — the same rule the page is rendered by.
+    const dirLabel = state.settings.dir === 'auto' ? 'auto' : (page.dir || state.settings.dir);
+    $('#statusLang').textContent = dirLabel === 'auto'
+      ? 'Auto · ' + detectDirection(page.content || '').toUpperCase()
+      : dirLabel.toUpperCase();
     // "Last visited" is the visit before this one — nothing to show on a first visit
     const prev = state.prevVisit;
     $('#statusLastVisited').textContent = prev ? `Last visited ${timeAgo(prev)}` : '';
@@ -2282,6 +2331,14 @@ const Lumen = (() => {
     state.settings.dir = dir;
     applySettings();
     save();
+    // v1.3.10 — the open page follows the new direction at once. It used to
+    // keep the direction it was rendered with until another page was opened,
+    // and the status bar kept naming the old one.
+    if (state.currentPageId) {
+      renderPage(state.currentPageId);
+      renderStatusbar();
+    }
+    if ($('#editorOverlay').classList.contains('open')) updateEditorPreview();
   }
 
   function setFont(val) {
@@ -3586,6 +3643,28 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   let apAnchor = null;       // where the last Tab inserted, so a second
                              // Tab can SWAP that insert for the next row
 
+  // v1.3.10 — the token in front of the caret, found by walking backwards
+  // from the caret. The old way sliced everything before the caret and
+  // matched the end of that slice, so every keystroke cost more on a longer
+  // page; this costs the same on a 2 KB note and a 200 KB manual.
+  //   tok       the run of pattern characters (A-Z a-z 0-9 / : - .) before
+  //             the caret, with any whitespace between them and the caret skipped
+  //   word      the Latin-letter tail of that run, when it touches the caret
+  function tokenBeforeCaret(v, pos) {
+    const isSpace = (c) => c === 32 || (c >= 9 && c <= 13) || c === 160 || c === 65279 ||
+      c === 8232 || c === 8233 || c === 8239 || c === 8287 || c === 12288 || (c >= 8192 && c <= 8207);
+    const isToken = (c) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
+      c === 47 || c === 58 || c === 45 || c === 46;         // / : - .
+    const isLetter = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+    let end = pos;
+    while (end > 0 && isSpace(v.charCodeAt(end - 1))) end--;
+    let start = end;
+    while (start > 0 && isToken(v.charCodeAt(start - 1))) start--;
+    let wordStart = end;
+    while (wordStart > start && isLetter(v.charCodeAt(wordStart - 1))) wordStart--;
+    return { tok: v.slice(start, end), start, word: v.slice(wordStart, end) };
+  }
+
   function computeAutoPattern() {
     if (state.settings.autoPattern === false) return null;
     const ta = $('#editorText');
@@ -3593,13 +3672,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if (pos !== ta.selectionEnd) return null; // selection active — no hint
     const v = ta.value;
     // the token immediately before the caret
-    const left = v.slice(0, pos);
-    const m = left.match(/([A-Za-z0-9/:\-.]+)(\s*)$/);
-    if (!m || !m[1]) return null;
-    const tok = m[1];
-    const start = pos - m[0].length;
+    const before = tokenBeforeCaret(v, pos);
+    const tok = before.tok;
+    if (!tok) return null;
+    const start = before.start;
     // curl line suggestion: whole line starts with curl
-    const lineStart = left.lastIndexOf('\n') + 1;
+    const lineStart = v.lastIndexOf('\n', pos - 1) + 1;
     const line = v.slice(lineStart, pos);
     if (/^\s*curl\s/.test(line) && !/`/.test(line)) {
       return { start: lineStart, end: v.indexOf('\n', pos) === -1 ? v.length : v.indexOf('\n', pos), insert: null, label: '```curl block ( runnable )', kind: 'curl' };
@@ -3622,13 +3700,57 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   // in a brand-new empty document.
   const AP_WORDS = 'the,and,for,are,but,not,you,all,can,had,her,was,one,our,out,day,get,has,him,his,how,man,new,now,old,see,way,who,its,let,put,say,she,too,use,that,with,have,this,will,your,from,they,know,want,been,good,much,some,time,very,when,come,here,just,like,long,make,many,over,such,take,than,them,well,were,what,work,life,year,back,give,most,about,after,again,below,could,every,first,found,great,house,large,learn,never,other,place,point,right,small,sound,spell,still,study,their,there,these,thing,think,three,water,where,which,world,would,write,documentation,document,markdown,editor,preview,download,upload,settings,search,render,browser,language,persian,arabic,english,hebrew,urdu,chapter,title,content,section,theme,export,import,encrypted,password,version,release,feature,features,example,examples,note,warning,important,information,technology,computer,development,production,application,service,system,database,table,header,method,value,parameter,parameters,request,response,server,client,endpoint,deploy,build,update,create,delete,restore,bookmark,history,shortcut,keyboard,interface,sidebar,navigation,progress,offline,online,static,single,file,files,image,video,audio,media,chart,diagram,formula,mathematics,paragraph,paragraphs,heading,headings,link,links,external,internal,local,global,default,custom,basic,advanced,simple,complex,beautiful,quick,easy,powerful,modern,clean,clear,correct,complete,beautifully,properly,directly,automatically,together,because,before,after,between,without,within,should,would,could,people,different'.split(',');
 
-  function docDictionary() {
-    const v = $('#editorText').value;
-    const words = v.match(/[A-Za-z][A-Za-z'\u00C0-\u024F-]{1,}/g) || [];
-    const freq = {};
-    AP_WORDS.forEach(w => { freq[w] = 1; });
-    words.forEach(w => { const k = w.toLowerCase(); freq[k] = (freq[k] || 0) + 3; });
-    return freq;
+  // v1.3.10 — the page's words are counted once and reused while the user
+  // keeps typing. Reading the whole page again on every keystroke was most
+  // of the delay on a long page. The list is read again after a short pause
+  // (scheduleDictRefresh), at once when the text did not change by plain
+  // typing (paste, drop, undo — that text is complete, nothing in it is
+  // half-typed), and as a safety net when the text changed size abruptly.
+  const AP_BASE_FREQ = {};
+  AP_WORDS.forEach(w => { AP_BASE_FREQ[w] = 1; });
+  let apDict = null;        // { text, freq } — built from `text`
+  let apDictTimer = 0;
+
+  function scheduleDictRefresh() {
+    clearTimeout(apDictTimer);
+    apDictTimer = setTimeout(() => { apDictTimer = 0; apDict = null; }, 300);
+  }
+
+  function rereadDocDictionary() {
+    clearTimeout(apDictTimer);
+    apDictTimer = 0;
+    apDict = null;
+    docDictionary($('#editorText').value, -1);
+  }
+
+  const AP_WORD_RE = /[A-Za-z][A-Za-z'\u00C0-\u024F-]{1,}/g;
+
+  function docDictionary(v, pos) {
+    if (!apDict || Math.abs(v.length - apDict.text.length) > 64) {
+      const freq = Object.assign({}, AP_BASE_FREQ);
+      const words = v.match(AP_WORD_RE) || [];
+      for (let i = 0; i < words.length; i++) {
+        const k = words[i].toLowerCase();
+        freq[k] = (freq[k] || 0) + 3;
+      }
+      // While the user types, the word the caret is in is still being
+      // written: take it back out, so a half-written word never comes back
+      // as a completion. (pos < 0: the text is complete, keep every word.)
+      if (pos >= 0) {
+        const isLetter = (c) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+        // the run of word characters around the caret (the characters the
+        // pattern above accepts), counted from its first Latin letter
+        const isWordChar = (c) => isLetter(c) || c === 39 || c === 45 || (c >= 192 && c <= 591);
+        let a = pos, b = pos;
+        while (a > 0 && isWordChar(v.charCodeAt(a - 1))) a--;
+        while (b < v.length && isWordChar(v.charCodeAt(b))) b++;
+        while (a < pos && !isLetter(v.charCodeAt(a))) a++;
+        const k = v.slice(a, b).toLowerCase();
+        if (b - a >= 2 && freq[k]) { freq[k] -= 3; if (freq[k] <= 0) delete freq[k]; }
+      }
+      apDict = { text: v, freq };
+    }
+    return apDict.freq;
   }
 
   // edit-distance ≤ 2 words from the dictionary, sized for tiny typos
@@ -3645,7 +3767,8 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
   function computeWordSuggestions(tok, start) {
     if (!/^[A-Za-z]{2,}$/.test(tok)) return [];
     const lower = tok.toLowerCase();
-    const freq = docDictionary();
+    const ta = $('#editorText');
+    const freq = docDictionary(ta.value, start + tok.length);
     const cand = Object.keys(freq).filter(w => w !== lower && w.length >= 3);
     if (!cand.length) return [];
     // v1.3.6 — clean autocomplete, ranked like a real editor:
@@ -3655,11 +3778,16 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       .sort((a, b) => (freq[b] - freq[a]) || (a.length - b.length) || a.localeCompare(b)).slice(0, 3);
     const items = compls.map(w => ({ start, end: start + tok.length, insert: w, label: w, kind: 'word' }));
     if (items.length < 3) {
-      // only when nothing completes: one spelling fix, still label-only
-      const fix = cand.map(w => ({ w, d: wordEditDistance(lower, w), f: freq[w] }))
-        .filter(x => x.d > 0 && x.d <= (lower.length > 6 ? 2 : 1))
-        .sort((a, b) => (a.d - b.d) || (b.f - a.f) || (a.w.length - b.w.length) || a.w.localeCompare(b.w))[0];
-      if (fix) items.push({ start, end: start + tok.length, insert: fix.w, label: fix.w, kind: 'word' });
+      // one spelling fix for a free row, still label-only. v1.3.10 — only
+      // for a stem of four letters or more: every short word is one letter
+      // away from a two-letter stem ('can', 'man' for 'an'), which is noise
+      // rather than a fix. And never a word that is already one of the rows.
+      if (lower.length >= 4) {
+        const fix = cand.map(w => ({ w, d: wordEditDistance(lower, w), f: freq[w] }))
+          .filter(x => x.d > 0 && x.d <= (lower.length > 6 ? 2 : 1) && !compls.includes(x.w))
+          .sort((a, b) => (a.d - b.d) || (b.f - a.f) || (a.w.length - b.w.length) || a.w.localeCompare(b.w))[0];
+        if (fix) items.push({ start, end: start + tok.length, insert: fix.w, label: fix.w, kind: 'word' });
+      }
     }
     return items.slice(0, 3);
   }
@@ -3671,12 +3799,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     apSuggestion = computeAutoPattern();
     apItems = apSuggestion ? [apSuggestion] : [];
     if (!apSuggestion) {
-      // no pattern at the caret — offer word rows instead
+      // no pattern at the caret — offer word rows instead (a word that ends
+      // exactly at the caret, two letters or more)
       const pos = ta.selectionStart;
-      const left = ta.value.slice(0, pos);
-      const m = left.match(/([A-Za-z]{2,})$/);
-      if (m && state.settings.autoPattern !== false) {
-        apItems = computeWordSuggestions(m[1], pos - m[1].length);
+      const before = tokenBeforeCaret(ta.value, pos);
+      if (before.word.length >= 2 && before.start + before.tok.length === pos && state.settings.autoPattern !== false) {
+        apItems = computeWordSuggestions(before.word, pos - before.word.length);
       }
     }
     apIndex = 0;
@@ -3730,32 +3858,61 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     ghost.querySelectorAll('.ap-item').forEach((el, i) => el.classList.toggle('sel', i === apIndex));
   }
 
-  // caret x/y measured with a hidden mirror div that mimics the textarea
+  // caret x/y measured with a hidden mirror div that mimics the textarea.
+  // v1.3.10 — a keystroke lays out only the caret's own line. The place of
+  // that line (the height of everything above it) is measured once and
+  // reused while that text is unchanged, so a measurement costs the same on
+  // a short note and on a 200 KB manual; it used to grow with the text in
+  // front of the caret (about 50 ms there) and was the largest part of the
+  // delay. The position is the same as laying out all the text at once.
   function buildCaretMirror(ta) {
     let mirror = ta.__caretMirror;
+    let line = ta.__caretLine;
     if (!mirror) {
       mirror = document.createElement('div');
       mirror.style.cssText = 'position:absolute;visibility:hidden;white-space:pre-wrap;word-wrap:break-word;top:0;left:0;overflow:hidden;pointer-events:none;box-sizing:content-box;';
       document.body.appendChild(mirror);
       ta.__caretMirror = mirror;
+      line = ta.__caretLine = { above: null, width: '', top: 0 };
     }
     const cs = getComputedStyle(ta);
     ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingLeft', 'paddingRight', 'paddingBottom', 'width', 'borderWidth'].forEach(p => { try { mirror.style[p] = cs[p]; } catch (e) {} });
+    // The mirror reads its text the way the textarea does. The source box
+    // has dir="auto", so it lays out every line by its own first letter; a
+    // mirror that did not do the same would put the list on the left of a
+    // Persian line although the caret is on its right.
+    mirror.style.unicodeBidi = cs.unicodeBidi;
+    mirror.style.direction = cs.direction;
     // same content width as the textarea, so long lines wrap at the same word
     mirror.style.width = (ta.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth)) + 'px';
+    const measure = (content, next) => {
+      mirror.textContent = content;
+      const marker = document.createElement('span');
+      marker.textContent = next || 'x';
+      mirror.appendChild(marker);
+      // the mirror sits at the page origin and copies the textarea's padding and
+      // border, so distances are taken from the mirror itself.  The mirror never
+      // scrolls, so this is the caret's place in the unscrolled text.
+      const mi = mirror.getBoundingClientRect();
+      const mRect = marker.getBoundingClientRect();
+      return { x: mRect.left - mi.left, y: mRect.top - mi.top };
+    };
     return {
       caretPos: (caretIdx) => {
         const v = ta.value;
-        mirror.textContent = v.slice(0, caretIdx).replace(/\n$/, '\n');
-        const marker = document.createElement('span');
-        marker.textContent = v.slice(caretIdx) ? v.slice(caretIdx, caretIdx + 1) : 'x';
-        mirror.appendChild(marker);
-        const mRect = marker.getBoundingClientRect();
-        // the mirror sits at the page origin and copies the textarea's padding and
-        // border, so distances are taken from the mirror itself.  The mirror never
-        // scrolls, so this is the caret's place in the unscrolled text.
-        const mi = mirror.getBoundingClientRect();
-        return { x: mRect.left - mi.left, y: mRect.top - mi.top };
+        const lineStart = v.lastIndexOf('\n', caretIdx - 1) + 1;
+        const above = v.slice(0, lineStart);
+        // Top of the current line = a marker placed right behind the text
+        // above (so on the next line) minus that same marker alone on a line.
+        if (line.above !== above || line.width !== mirror.style.width) {
+          line = ta.__caretLine = {
+            above,
+            width: mirror.style.width,
+            top: measure(above, '').y - measure('', '').y,
+          };
+        }
+        const inLine = measure(v.slice(lineStart, caretIdx), v.slice(caretIdx, caretIdx + 1));
+        return { x: inLine.x, y: line.top + inLine.y };
       }
     };
   }
@@ -3811,11 +3968,21 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     // v1.3.4 — the preview follows the direction of the text being edited:
     // editing the Persian page shows the preview right-to-left, exactly
     // like the saved page renders.
+    // v1.3.10 — the text decides, never the direction the page was saved
+    // with. Pages saved under the old default carry an 'ltr' pin, and that
+    // pin used to keep a Persian edit on the left although the page itself
+    // renders it right-to-left. With Auto (the default) the preview gets
+    // the same per-block direction as the saved page.
+    const auto = state.settings.dir === 'auto';
+    // The pane itself stays plain LTR; each block gets its own direction
+    // below. (dir="auto" on the pane would make the browser work out the
+    // pane's direction again after every block it receives — that doubled
+    // the time of a redraw on a 200 KB page.)
+    const edDir = auto ? 'ltr' : detectDirection(text);
     const prev = $('#editorPreview');
-    const edDir = (editingPageId && (state.pages.find(p => p.id === editingPageId) || {}).dir) ||
-      (state.settings.dir === 'auto' ? 'auto' : null) || detectDirection(text);
-    prev.setAttribute('dir', edDir === 'rtl' ? 'rtl' : (edDir === 'auto' ? 'auto' : 'ltr'));
+    prev.setAttribute('dir', edDir);
     prev.innerHTML = renderMarkdown(text);
+    if (auto) applyAutoDirection(prev);
     // Initialize sliders in preview
     $('#editorPreview').querySelectorAll('.slider').forEach(s => initializeSlider(s));
     // Walkthroughs + flowcharts + local embeds in preview
@@ -3863,7 +4030,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     save();
     renderSidebar();
     if (isNew) go(editingPageId);              // navigate to the newly created page
-    else if (state.currentPageId === editingPageId || !state.currentPageId) renderPage(editingPageId);
+    else if (state.currentPageId === editingPageId || !state.currentPageId) {
+      renderPage(editingPageId);
+      // v1.3.10 — the status bar (words, reading time, direction) belongs
+      // to the page as it is now, not as it was before the save
+      renderStatusbar();
+    }
     toast('Page saved');
     markEditorClean();
     closeEditor(true);
@@ -5884,7 +6056,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.9', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.10', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -6117,7 +6289,19 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     // v1.3.3 — pattern SUGGESTION: ghost hint + Tab to accept, Esc to dismiss.
     // Nothing rewrites the text on its own; a wrapper deleted by the user
     // never comes back unless they accept the hint again.
-    editorText.addEventListener('input', debounce(refreshAutoPattern, 350));
+    // v1.3.10 — the list is recalculated on every keystroke, with no wait
+    // (it used to appear 350 ms after the last key). The work is small now:
+    // the caret's own line and a word list that is read once, not per key.
+    // An IME composition is left alone until the composed text is final.
+    const AP_TYPING_INPUTS = new Set(['insertText', 'insertLineBreak', 'insertParagraph', 'deleteContentBackward',
+      'deleteContentForward', 'deleteWordBackward', 'deleteWordForward', 'deleteByCut']);
+    editorText.addEventListener('input', (e) => {
+      if (e.isComposing) return;
+      if (!AP_TYPING_INPUTS.has(e.inputType)) rereadDocDictionary(); // paste, drop, undo, replace…
+      refreshAutoPattern();
+      scheduleDictRefresh();
+    });
+    editorText.addEventListener('compositionend', () => { rereadDocDictionary(); refreshAutoPattern(); });
     editorText.addEventListener('keyup', (e) => {
       if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) refreshAutoPattern();
     });

@@ -6,7 +6,9 @@
     try {
       const s = JSON.parse(localStorage.getItem('lumen-settings') || '{}');
       const theme = s.theme || 'midnight';
-      const dir = s.dir || 'ltr';
+      // v1.3.10 — 'auto' (the default) keeps the interface LTR; the engine
+      // then gives every text block its own direction once the page renders.
+      const dir = s.dir === 'rtl' ? 'rtl' : 'ltr';
       const font = s.font || 16;
       document.body.setAttribute('data-theme', theme);
       document.documentElement.setAttribute('dir', dir);
