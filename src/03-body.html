@@ -216,6 +216,13 @@
           <button class="btn" type="button" data-density="comfortable" aria-pressed="false">Comfortable</button>
           <button class="btn" type="button" data-density="compact" aria-pressed="false">Compact</button>
         </div>
+        <div class="setting-hint">Compact tightens the sidebar, cards and callouts for dense reference docs.</div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-label"><span>Editor</span></div>
+        <label class="setting-check"><input type="checkbox" id="compressToggle" checked> Compress large images on upload (recommended)</label>
+        <label class="setting-check"><input type="checkbox" id="autoPatternToggle" checked> Auto-pattern while typing: 12/1/01 → Date(12/1/01), 13:00 → Time(13:00), curl line → executable block</label>
+        <div class="setting-hint">Both apply while editing pages — compress shrinks dropped screenshots, auto-pattern offers wrappers as ghost hints (Tab accepts, Esc dismisses).</div>
       </div>
 
       <div class="setting-group-title editor-only">Integrations</div>
@@ -260,18 +267,58 @@
 
       <div class="setting-group-title editor-only">Data</div>
       <div class="setting-row editor-only">
-        <div class="setting-label"><span>Data management</span></div>
+        <div class="setting-label"><span>Storage overview</span></div>
+        <div class="setting-hint" id="storageStats">…</div>
+        <div class="setting-hint">Pages &amp; settings live in localStorage; uploaded media lives in IndexedDB (much bigger). Snapshots keep the last 15 states.</div>
+      </div>
+      <div class="setting-row editor-only">
+        <div class="setting-label"><span>Uploaded files</span></div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="filesOpenBtn" type="button">🗂 Manage uploaded files…</button>
+        </div>
+        <div class="setting-hint">Every file with its normal and zipped size, the pages using it, delete and clean-up — all in one list.</div>
+      </div>
+      <div class="setting-row editor-only">
+        <div class="setting-label"><span>Backups &amp; snapshots</span></div>
         <div class="btn-row">
           <button class="btn" id="exportJsonBtn" type="button">Export JSON</button>
           <button class="btn" id="importJsonBtn" type="button">Import JSON</button>
           <button class="btn" id="versionsOpenBtn" type="button">⏱ History</button>
-          <button class="btn" id="resetBtn" type="button">Reset to defaults</button>
         </div>
-        <label class="setting-check"><input type="checkbox" id="compressToggle" checked> Compress large images on upload (recommended)</label>
-        <label class="setting-check"><input type="checkbox" id="autoPatternToggle" checked> Auto-pattern while typing: 12/1/01 → Date(12/1/01), 13:00 → Time(13:00), curl line → executable block</label>
-        <div class="setting-hint" id="storageStats">…</div>
-        <div class="setting-hint">Pages &amp; settings live in localStorage; uploaded media lives in IndexedDB (much bigger). Snapshots keep the last 15 states.</div>
+        <div class="setting-hint">Export a JSON backup before deleting files — deleted media is not in any snapshot, and this is the only copy that keeps it.</div>
       </div>
+      <div class="setting-row editor-only">
+        <div class="setting-label"><span>Reset</span></div>
+        <div class="btn-row">
+          <button class="btn btn-danger" id="resetBtn" type="button">Reset to defaults</button>
+        </div>
+        <div class="setting-hint">Clears every page and uploaded file of this documentation and restores the built-in demo (a snapshot is taken first).</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- FILES MANAGER MODAL (v1.3.11) -->
+<div class="modal-overlay" id="filesModal" role="dialog" aria-modal="true" aria-label="Uploaded files">
+  <div class="modal modal-wide" style="max-width: 680px;">
+    <div class="modal-header">
+      <span class="modal-title">🗂 Uploaded files</span>
+      <button class="icon-btn" id="closeFiles" type="button" aria-label="Close" title="Close (Esc)">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="fm-overview" id="fmOverview" role="status" aria-live="polite"></div>
+      <div class="fm-toolbar">
+        <input type="text" class="setting-input" id="fmSearch" placeholder="Search files or pages using them…" aria-label="Search files" autocomplete="off" data-autofocus>
+        <select class="setting-input" id="fmSortSel" aria-label="Sort files by">
+          <option value="unused">Unused first</option>
+          <option value="size">Largest first</option>
+          <option value="name">Name A–Z</option>
+        </select>
+        <button class="btn btn-danger" id="fmCleanBtn" type="button" title="Delete every file no page uses">🗑 Clean unused</button>
+      </div>
+      <div class="fm-count" id="fmCount"></div>
+      <div id="fmList" style="max-height: 52vh; overflow-y: auto;"></div>
+      <div class="setting-hint" style="margin-top: 12px;">Every size is exact: raw is the file's bytes as uploaded; zipped is the same bytes run through gzip, the format an export or a server would send. Deleting a file used by pages leaves those references broken — clean unused is the safe sweep.</div>
     </div>
   </div>
 </div>

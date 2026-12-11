@@ -41,7 +41,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.10',
+      version: '1.3.11',
       author: '',
       icon: '✦',
     },
@@ -4596,16 +4596,249 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if (n > 1024) return Math.round(n / 1024) + ' KB';
     return n + ' B';
   }
+
+  // v1.3.11 — the real byte size of a stored file. The data: URL is base64,
+  // so the payload is 3/4 of the characters after the comma; the overhead of
+  // the prefix (a few dozen bytes) does not change what any row shows.
+  function dataUrlBytes(dataUrl) {
+    const s = String(dataUrl || '');
+    const comma = s.indexOf(',');
+    const payload = comma >= 0 ? s.slice(comma + 1) : s;
+    const padding = (payload.match(/=+$/) || [''])[0].length;
+    return Math.floor(payload.length * 3 / 4) - padding;
+  }
+
+  // v1.3.11 — gzip a stored file's bytes with the browser's own compressor
+  // (CompressionStream) and report the compressed size. Returns null when the
+  // browser has no CompressionStream (old webviews): the row then shows the
+  // raw size only, never a wrong number.
+  async function gzipSize(dataUrl) {
+    if (typeof CompressionStream !== 'function') return null;
+    try {
+      const bytes = decodeDataUrlBytes(dataUrl);
+      const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));
+      const buf = await new Response(stream).arrayBuffer();
+      return buf.byteLength;
+    } catch (e) { return null; }
+  }
+
+  // v1.3.11 — every page that references a given file id (file://ID appears
+  // in its content). Used by the files manager and the delete confirm.
+  function pagesUsingFile(id) {
+    const needle = 'file://' + id;
+    return state.pages.filter(p => (p.content || '').includes(needle));
+  }
+
+  // v1.3.11 — the rows of the files manager, one per uploaded file.
+  // raw = exact bytes, zip = gzip size (null when unavailable), used = pages
+  // referencing it. Sorted: unused first, then by raw size descending.
+  async function buildFileRows() {
+    const ids = Object.keys(fileStore);
+    const rows = await Promise.all(ids.map(async (id) => {
+      const rec = fileStore[id] || {};
+      const raw = dataUrlBytes(rec.dataUrl);
+      const zip = await gzipSize(rec.dataUrl);
+      const pages = pagesUsingFile(id);
+      return { id, name: rec.name || id, type: rec.type || '', raw, zip, pages };
+    }));
+    rows.sort((a, b) => (a.pages.length - b.pages.length) || (b.raw - a.raw) || a.name.localeCompare(b.name));
+    return rows;
+  }
+
+  // v1.3.11 — the numbers line of the files manager: totals for files and
+  // pages, raw and zipped, plus the share of the files among everything the
+  // browser holds for this origin (best-effort; quota APIs are Chrome-only).
+  async function buildStorageOverview(filesRows) {
+    const rawTotal = filesRows.reduce((s, r) => s + r.raw, 0);
+    const zipTotal = filesRows.reduce((s, r) => s + (r.zip == null ? r.raw : r.zip), 0);
+    const docsSize = new Blob([localStorage.getItem(STORAGE_KEY) || '']).size;
+    const settingsSize = new Blob([localStorage.getItem(SETTINGS_KEY) || '']).size;
+    loadVersions();
+    const versionsSize = new Blob([localStorage.getItem(VERSIONS_KEY) || '']).size;
+    let quota = null;
+    try {
+      if (navigator.storage && navigator.storage.estimate) {
+        const est = await navigator.storage.estimate();
+        if (est && est.usage != null) quota = { usage: est.usage, quota: est.quota || null };
+      }
+    } catch (e) { /* private mode / unsupported: the line stays without it */ }
+    return { rawTotal, zipTotal, docsSize, settingsSize, versionsSize, count: filesRows.length, quota };
+  }
+
   function updateStorageStats() {
     const el = $('#storageStats');
     if (!el) return;
     try {
       const docsSize = new Blob([localStorage.getItem(STORAGE_KEY) || '']).size;
       const files = Object.values(fileStore);
-      const fileSize = files.reduce((s, f) => s + ((f && f.dataUrl) || '').length, 0);
+      const fileSize = files.reduce((s, f) => s + dataUrlBytes(f && f.dataUrl), 0);
       loadVersions();
       el.textContent = `Docs: ${fmtBytes(docsSize)} in localStorage · Media: ${files.length} files (${fmtBytes(fileSize)}) in IndexedDB · Snapshots: ${versions.length}/${MAX_VERSIONS}`;
     } catch (e) { /* non-fatal */ }
+  }
+
+  // -------- Files manager (v1.3.11) --------
+  // One list of every uploaded file: name, kind, exact raw size, gzip size,
+  // the pages that reference it, and delete / clean-unused actions. The
+  // storage line above the list shows both raw and zipped totals, plus the
+  // browser's own quota usage when it reports one.
+  let filesRows = [];            // last built rows (kept for re-render on delete)
+  let filesQuery = '';
+  let filesSort = 'unused';      // 'unused' | 'size' | 'name'
+
+  // v1.3.11 — the store records the file's EXTENSION as `type` ('png'), while
+  // files imported through JSON/embedded stores carry a MIME type
+  // ('image/png'). Both forms are recognised everywhere here.
+  const FILE_KINDS = {
+    image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'],
+    audio: ['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac'],
+    video: ['mp4', 'webm', 'mov', 'avi', 'mkv', 'ogv'],
+  };
+  function fileKindOf(rec, name) {
+    const t = String(rec && rec.type || '');
+    const ext = String(name || rec && rec.name || '').split('.').pop().toLowerCase();
+    if (/^image\//.test(t) || FILE_KINDS.image.includes(ext)) return 'image';
+    if (/^audio\//.test(t) || FILE_KINDS.audio.includes(ext)) return 'audio';
+    if (/^video\//.test(t) || FILE_KINDS.video.includes(ext)) return 'video';
+    if (ext === 'pdf' || t === 'application/pdf') return 'pdf';
+    if (ext === 'html' || ext === 'htm' || t === 'text/html') return 'html';
+    return 'other';
+  }
+  function fileKindIcon(rec, name) {
+    const kind = fileKindOf(rec, name);
+    return { image: '🖼', audio: '🎵', video: '🎬', pdf: '📄', html: '🌐' }[kind] || '📦';
+  }
+
+  function fileThumbHtml(id, rec) {
+    // images get a small live thumbnail from the stored data URL itself
+    if (fileKindOf(rec, rec && rec.name) === 'image' && rec.dataUrl && rec.dataUrl.length < 3 * 1024 * 1024) {
+      return `<img class="fm-thumb" src="${rec.dataUrl}" alt="" loading="lazy">`;
+    }
+    return `<span class="fm-thumb fm-thumb-icon" aria-hidden="true">${fileKindIcon(rec, rec.name)}</span>`;
+  }
+
+  async function openFilesManager() {
+    openModal('filesModal');
+    $('#fmSearch').value = '';
+    filesQuery = '';
+    await renderFilesManager();
+    setTimeout(() => { if ($('#filesModal').classList.contains('open')) $('#fmSearch').focus({ preventScroll: true }); }, 70);
+  }
+
+  async function renderFilesManager() {
+    const listEl = $('#fmList');
+    const overviewEl = $('#fmOverview');
+    if (!listEl || !overviewEl) return;
+    listEl.innerHTML = '<div class="fm-loading">Reading the file store…</div>';
+    filesRows = await buildFileRows();
+    const ov = await buildStorageOverview(filesRows);
+
+    // storage line: raw and zipped file totals + localStorage parts + quota
+    let ovHtml = `<span><b>${fmtBytes(ov.rawTotal)}</b> of media in ${ov.count} file${ov.count === 1 ? '' : 's'} (raw)</span>`
+      + `<span><b>${fmtBytes(ov.zipTotal)}</b> gzipped</span>`
+      + `<span>Pages &amp; settings: <b>${fmtBytes(ov.docsSize + ov.settingsSize)}</b> in localStorage</span>`
+      + `<span>Snapshots: <b>${fmtBytes(ov.versionsSize)}</b></span>`;
+    if (ov.quota) {
+      const pct = ov.quota.quota ? (ov.quota.usage / ov.quota.quota * 100).toFixed(1) : null;
+      ovHtml += `<span>Browser storage: <b>${fmtBytes(ov.quota.usage)}</b>${pct ? ' of ' + fmtBytes(ov.quota.quota) + ' (' + pct + '%)' : ''}</span>`;
+    }
+    overviewEl.innerHTML = ovHtml;
+
+    // filter
+    const q = filesQuery.toLowerCase().trim();
+    let rows = filesRows.filter(r => !q || r.name.toLowerCase().includes(q) || (r.pages.some(pg => (pg.title || '').toLowerCase().includes(q))));
+
+    // sort
+    if (filesSort === 'size') rows.sort((a, b) => b.raw - a.raw);
+    else if (filesSort === 'name') rows.sort((a, b) => a.name.localeCompare(b.name));
+    else rows.sort((a, b) => (a.pages.length - b.pages.length) || (b.raw - a.raw)); // unused first
+
+    const unused = filesRows.filter(r => !r.pages.length).length;
+    $('#fmCount').textContent = `${filesRows.length} file${filesRows.length === 1 ? '' : 's'} · ${fmtBytes(filesRows.reduce((s, r) => s + r.raw, 0))}${unused ? ` · ${unused} unused` : ''}`;
+    const cleanBtn = $('#fmCleanBtn');
+    if (cleanBtn) cleanBtn.disabled = !unused;
+    $('#fmSortSel').value = filesSort;
+
+    if (!filesRows.length) {
+      listEl.innerHTML = '<div class="fm-empty">No uploaded files yet. Drop images, audio, video, PDFs or .html files into the page editor (E) — they land here.</div>';
+      return;
+    }
+    if (!rows.length) {
+      listEl.innerHTML = `<div class="fm-empty">No file matches “${escapeHtml(filesQuery)}”.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = rows.map(r => {
+      const pct = ov.rawTotal ? Math.round(r.raw / ov.rawTotal * 100) : 0;
+      const used = r.pages.length
+        ? `used by ${r.pages.length === 1 ? '1 page' : r.pages.length + ' pages'}: ${r.pages.slice(0, 3).map(pg => escapeHtml(pg.title || pg.id)).join(', ')}${r.pages.length > 3 ? '…' : ''}`
+        : '<b>not used by any page</b>';
+      const zipTxt = r.zip == null ? '' : ` · ${fmtBytes(r.zip)} zipped`;
+      return `<div class="fm-row${r.pages.length ? '' : ' unused'}" data-id="${escapeHtml(r.id)}">
+        ${fileThumbHtml(r.id, fileStore[r.id])}
+        <div class="fm-main">
+          <div class="fm-name" title="${escapeHtml(r.name)}">${escapeHtml(r.name)}</div>
+          <div class="fm-meta">${fmtBytes(r.raw)}${zipTxt} · ${pct}% of media · ${used}</div>
+          <div class="fm-bar" aria-hidden="true"><span style="width:${Math.min(100, pct)}%"></span></div>
+        </div>
+        <div class="fm-actions">
+          ${r.pages.length ? r.pages.map(pg => `<a class="fm-page-link" href="#${pg.id}" title="Open ${escapeHtml(pg.title || pg.id)}">${escapeHtml(pg.icon || '📄')}</a>`).join('') : ''}
+          <button type="button" class="btn btn-danger fm-del" data-id="${escapeHtml(r.id)}" title="Delete this file">Delete</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    listEl.querySelectorAll('.fm-del').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.id;
+        const rec = fileStore[id] || {};
+        const pages = pagesUsingFile(id);
+        if (pages.length) {
+          // a used file: deleting it breaks the pages that show it — say so
+          const ok = await uiConfirm({
+            title: 'Delete this file?',
+            message: `“${rec.name || id}” is used by ${pages.length} page${pages.length === 1 ? '' : 's'} (${pages.slice(0, 3).map(pg => pg.title || pg.id).join(', ')}${pages.length > 3 ? '…' : ''}). Those pages will show a broken image or embed after it is deleted.`,
+            okLabel: 'Delete anyway', danger: true,
+          });
+          if (!ok) return;
+        }
+        delete fileStore[id];
+        await FileDB.del(id);
+        save();
+        if (state.currentPageId) { renderPage(state.currentPageId); renderStatusbar(); }
+        updateStorageStats();
+        renderFilesManager();
+        toast(`Deleted ${rec.name || id}`, '🗑');
+      });
+    });
+    listEl.querySelectorAll('.fm-page-link').forEach(a => {
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        closeModal('filesModal');
+        go(a.getAttribute('href').slice(1));
+      });
+    });
+  }
+
+  async function cleanUnusedFiles() {
+    const unused = filesRows.filter(r => !r.pages.length);
+    if (!unused.length) { toast('No unused files', '✓'); return; }
+    const bytes = unused.reduce((s, r) => s + r.raw, 0);
+    const ok = await uiConfirm({
+      title: 'Delete unused files?',
+      message: `${unused.length} file${unused.length === 1 ? '' : 's'} (${fmtBytes(bytes)}) are not used by any page. Deleting them cannot be undone (export a JSON backup first to keep them).`,
+      okLabel: 'Delete ' + unused.length, danger: true,
+    });
+    if (!ok) return;
+    for (const r of unused) {
+      delete fileStore[r.id];
+      await FileDB.del(r.id);
+    }
+    save();
+    if (state.currentPageId) { renderPage(state.currentPageId); renderStatusbar(); }
+    updateStorageStats();
+    renderFilesManager();
+    toast(`Deleted ${unused.length} unused file${unused.length === 1 ? '' : 's'} (${fmtBytes(bytes)} freed)`, '🗑');
   }
 
   // -------- Online / offline indicator --------
@@ -5283,6 +5516,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     { id: 'reading-mode', icon: '📖', label: 'Toggle reading mode', hint: 'R', run: () => toggleReadingMode() },
     { id: 'viewer-mode', icon: '🔒', label: 'Toggle viewer mode (hide editing)', hint: 'V', run: toggleViewMode },
     { id: 'history', icon: '⏱', label: 'Version history (snapshots)', hint: 'H', run: openVersions },
+    { id: 'files', icon: '🗂', label: 'Uploaded files (sizes, clean-up)', hint: '', editOnly: true, run: openFilesManager },
     { id: 'new-page', icon: '✏️', label: 'New page (editor)', hint: 'N', editOnly: true, run: () => openEditor() },
     { id: 'edit-page', icon: '📝', label: 'Edit current page', hint: 'E', editOnly: true, run: () => openEditor(state.currentPageId) },
     { id: 'delete-page', icon: '🗑️', label: 'Delete current page', hint: '', editOnly: true, run: () => deletePage(state.currentPageId) },
@@ -5531,6 +5765,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     { target: 'openGrid', icon: '⊞', label: 'Outline of all pages', meta: 'G' },
     { target: 'toggleViewMode', icon: '🔒', label: 'Viewer mode', meta: 'V' },
     { target: 'toggleTheme', icon: '🎨', label: 'Switch theme', meta: 'T' },
+    { target: 'filesOpenBtn', icon: '🗂', label: 'Uploaded files', editOnly: true },
     { target: 'exportBtn', icon: '⬇', label: 'Export…' },
     { target: 'importBtn', icon: '⬆', label: 'Import markdown files', editOnly: true },
     { target: 'openSettings', icon: '⚙', label: 'Settings' },
@@ -5816,6 +6051,13 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     $('#openSettings').addEventListener('click', () => { updateStorageStats(); openModal('settingsModal'); });
     $('#closeSettings').addEventListener('click', () => closeModal('settingsModal'));
     $('#settingsModal').addEventListener('click', (e) => { if (e.target.id === 'settingsModal') closeModal('settingsModal'); });
+    // v1.3.11 — files manager: opened from Settings, the more menu or the palette
+    $('#filesOpenBtn').addEventListener('click', () => { closeModal('settingsModal'); openFilesManager(); });
+    $('#closeFiles').addEventListener('click', () => closeModal('filesModal'));
+    $('#filesModal').addEventListener('click', (e) => { if (e.target.id === 'filesModal') closeModal('filesModal'); });
+    $('#fmSearch').addEventListener('input', (e) => { filesQuery = e.target.value; renderFilesManager(); });
+    $('#fmSortSel').addEventListener('change', (e) => { filesSort = e.target.value; renderFilesManager(); });
+    $('#fmCleanBtn').addEventListener('click', cleanUnusedFiles);
     $('#openGrid').addEventListener('click', openGrid);
     $('#closeGrid').addEventListener('click', closeGrid);
     $('#gridView').addEventListener('click', (e) => { if (e.target.id === 'gridView') closeGrid(); });
@@ -6056,7 +6298,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.10', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.11', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -6378,6 +6620,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     openGrid,
     openNewDocModal,
     openVersions,
+    openFilesManager,
     openShortcuts,
     toggleSidebar,
     toggleReadingMode,

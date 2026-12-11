@@ -27,6 +27,7 @@
 - **Check for updates** — compares the GitHub copy with the current pages and applies a newer version
 - **Offline mode** — CDN libraries are cached on first visit; after that the file works with no network
 - **Smart uploads** — media lives in IndexedDB (big!), large images auto-compress, old data migrates automatically
+- **Uploaded files manager** — Settings → Data lists every uploaded file with its exact raw and zipped size, the pages using it, delete and one-click clean-up of unused files, plus a storage overview (localStorage, snapshots, browser quota)
 - **Real saving** — **Ctrl+S** (or the 💾 top-bar button) downloads a fresh standalone copy from anywhere, even inside an exported file — works where the browser's own “save page” fails, so moving docs is moving one file
 - **Optional AI assist** — bring your own OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama…) to improve, fix, summarize, or translate selected text
 
@@ -103,6 +104,15 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 ## Screens
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
+
+## v1.3.11 — Uploaded files manager, tidier settings
+
+- **A manager for every uploaded file**: Settings → Data → *Manage uploaded files* (also the ⋯ More menu and ⌘K) lists every image, audio, video, PDF and embedded HTML file with a thumbnail for images, the pages that use it, and a Delete button per row.
+- **Two sizes per file — normal and zipped**: *raw* is the exact uploaded bytes (the old storage line counted base64 characters and overstated files by a third); *zipped* is the same bytes through the browser's gzip compressor — what the file costs in a compressed export or on a gzip-serving host. A 300 KB screenshot shows as 300 KB raw · 90 KB zipped.
+- **A storage overview line**: media totals raw and gzipped, pages and settings in localStorage, snapshot bytes, and the browser's storage quota usage where the browser reports one.
+- **Clean-up**: unused files sort first with dashed borders and *Clean unused* removes them in one confirmed click; deleting a used file asks first and names the pages. Search by file or page, sort unused-first / largest-first / name.
+- **Settings cleaned up**: the Data section is now four rows with one job each — Storage overview, Uploaded files, Backups & snapshots, Reset — and the compress-on-upload / auto-pattern toggles moved to Appearance under an Editor row. Every control kept its behavior; only the arrangement changed.
+- **Verified** with 77 checks: exact raw and zipped sizes against Python's own gzip and base64 decode, used/unused state, page links, delete and clean-up flows, the storage line, search and sort, settings structure and behavior, plus all earlier suites re-run.
 
 ## v1.3.10 — Instant suggestions, Auto direction by default
 
