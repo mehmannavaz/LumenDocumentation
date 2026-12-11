@@ -109,6 +109,18 @@ The sweet spot is 10–100 pages of rich documentation: API references, design s
 
 The `screens/` folder holds one capture of every screen in the app, taken from this build at 1280×800 (desktop), 1920×1080 (wide), 820×1180 (tablet) and 375×812 (phone). See [`screens/README.md`](screens/README.md) for the full list.
 
+## v1.3.14 — Video size on the tag, the player rebuilt as an overlay
+
+- **`width`/`height` on the `<video>` tag work** — px or %, and the scale control multiplies on top; oversized players scroll inside their shell instead of clipping.
+- **The player is an overlay now** — auto-hiding control bar over the video, big center play, seek with hover time tooltip, volume that expands, «10/10» skip zones (buttons and double-click thirds).
+- **Settings menu that works** — speed, scale, loop, frame step and a native-controls switch in one menu; native mode keeps a “Lumen controls” pill so you can always switch back. Video shortcuts joined the ? dialog.
+
+## v1.3.14 — Video size on the tag, the player rebuilt as an overlay
+
+- **`width`/`height` on the `<video>` tag work** — px or %, and the scale control multiplies on top; oversized players scroll inside their shell instead of clipping.
+- **The player is an overlay now** — auto-hiding control bar over the video, big center play, seek with hover time tooltip, volume that expands, «10/10» skip zones (buttons and double-click thirds).
+- **Settings menu that works** — speed, scale, loop, frame step and a native-controls switch in one menu; native mode keeps a “Lumen controls” pill so you can always switch back. Video shortcuts joined the ? dialog.
+
 ## v1.3.13 — Reorder the table of contents, a real video player
 
 - **Drag-and-drop page reordering** in the sidebar and the grid view: drop a page anywhere in its own or another section; Alt+↑/↓ moves a focused page. Numbering, next/previous and search follow the new order; it persists.

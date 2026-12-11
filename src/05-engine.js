@@ -41,7 +41,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.13',
+      version: '1.3.14',
       author: '',
       icon: '✦',
     },
@@ -1168,20 +1168,24 @@ const Lumen = (() => {
   }
 
   // ================================================================
-  // v1.3.13 — CUSTOM VIDEO PLAYER
-  // A full control surface built on the native <video> element: play/pause,
-  // seek bar with buffered ranges, volume + mute, playback speed, one-frame
-  // stepping, loop, picture-in-picture, fullscreen, a per-video scale
-  // control (25–150%, persisted per video), double-click/fullscreen
-  // gestures, and keyboard shortcuts on the focused player. The native
-  // controls are switched off (but stay available through a "native" toggle
-  // in the controls menu — some setups, e.g. streaming casts, behave
-  // better with them), and caption/audio tracks are surfaced when the
-  // source provides them.
+  // v1.3.14 — CUSTOM VIDEO PLAYER (overlay design)
+  // A YouTube-style surface built on the native <video> element:
+  //  - controls overlay the video, fade out after 2.5 s of stillness and
+  //    come back on any mouse move / touch / key
+  //  - big center play button + spinner while the file loads
+  //  - seek bar grows on hover with a time tooltip at the pointer
+  //  - double-click left/right thirds of the video skips ±10 s
+  //  - one Settings menu (speed, loop, frame step, scale, controls mode)
+  //  - per-video size: width/height attributes on the tag are honored
+  //    (px or %); the scale control multiplies on top (25–150%)
+  //  - native-controls mode really switches, and shows a small
+  //    "Lumen controls" pill so it can always be switched back
+  //  - everything the old bar had: volume + mute, PiP, fullscreen,
+  //    keyboard shortcuts, persisted speed/scale/volume/mute/loop
   // ================================================================
 
-  // persisted per-video preferences: { [key]: { scale, speed, volume, muted } }
-  const videoPrefsKey = 'lumen.videoPrefs.v1';
+  // persisted per-video preferences: { [key]: { scale, speed, volume, muted, loop } }
+  const videoPrefsKey = 'lumen.videoPrefs.v2';
   function loadVideoPrefs() {
     try { return JSON.parse(localStorage.getItem(videoPrefsKey)) || {}; }
     catch (e) { return {}; }
@@ -1195,24 +1199,18 @@ const Lumen = (() => {
     return 'v' + src.slice(-64);
   }
 
-  const VPLAYER_SHORTCUTS = [
-    ['Space / K', 'Play or pause'],
-    ['J / L', 'Back / forward 10 seconds'],
-    ['← / →', 'Back / forward 5 seconds'],
-    [', / .', 'Previous / next frame (paused)'],
-    ['↑ / ↓', 'Volume up / down'],
-    ['M', 'Mute'],
-    ['F', 'Fullscreen'],
-    ['P', 'Picture-in-picture'],
-    ['R', 'Loop on / off'],
-    ['+ / -', 'Scale up / down (25–150%)'],
-    ['0–9', 'Jump to 0–90% of the video'],
-  ];
-
   function fmtTime(sec) {
     if (!isFinite(sec) || sec < 0) sec = 0;
     const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = Math.floor(sec % 60);
     return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0');
+  }
+
+  // Parse a width/height attribute value: "480", "480px" → px number;
+  // "75%" → percent string. Returns null for garbage.
+  function parseSizeAttr(val) {
+    const m = String(val || '').trim().match(/^(\d+(?:\.\d+)?)\s*(px|%)?$/i);
+    if (!m) return null;
+    return m[2] === '%' ? { pct: parseFloat(m[1]) } : { px: parseFloat(m[1]) };
   }
 
   function enhanceVideoPlayer(video) {
@@ -1224,81 +1222,178 @@ const Lumen = (() => {
     const prefs = loadVideoPrefs();
     const key = videoKey(video);
     const mine = prefs[key] || {};
-    const native = video.controls;      // remember if the page asked for native controls
-    video.controls = false;              // we render our own bar instead
+    const wantedNative = false;   // v1.3.14: the custom player is the default
+    // (a <video controls> tag no longer forces the browser bar — "controls"
+    // stays a switch inside the ⚙ menu, one click away)
+    video.controls = false;              // we render our own surface
 
+    // ---- markup ----
     const wrap = document.createElement('div');
-    wrap.className = 'lvp' + (native ? '' : ' lvp-custom');
+    wrap.className = 'lvp';
     video.parentNode.insertBefore(wrap, video);
-    wrap.appendChild(video);
 
-    // ---- control bar markup ----
-    const bar = document.createElement('div');
-    bar.className = 'lvp-bar';
-    bar.innerHTML =
-      '<div class="lvp-seek" role="slider" aria-label="Seek" tabindex="0">' +
-        '<div class="lvp-track"><div class="lvp-buffer"></div><div class="lvp-played"><div class="lvp-knob"></div></div></div>' +
-      '</div>' +
-      '<div class="lvp-row">' +
-        '<button type="button" class="lvp-btn lvp-play" title="Play (K)" aria-label="Play">▶</button>' +
-        '<button type="button" class="lvp-btn lvp-back" title="Back 10s (J)" aria-label="Back 10 seconds">« 10</button>' +
-        '<button type="button" class="lvp-btn lvp-fwd" title="Forward 10s (L)" aria-label="Forward 10 seconds">10 »</button>' +
-        '<div class="lvp-time"><span class="lvp-cur">00:00</span><span class="lvp-dur"> / 00:00</span></div>' +
-        '<div class="lvp-volume"><button type="button" class="lvp-btn lvp-mute" title="Mute (M)" aria-label="Mute">🔊</button>' +
-          '<input type="range" class="lvp-vol" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>' +
-        '<div class="lvp-spacer"></div>' +
-        '<span class="lvp-rate" title="Playback speed">1×</span>' +
-        '<button type="button" class="lvp-btn lvp-loop" title="Loop (R)" aria-label="Loop">↻</button>' +
-        '<button type="button" class="lvp-btn lvp-stepb" title="Previous frame (,)" aria-label="Previous frame">|◀</button>' +
-        '<button type="button" class="lvp-btn lvp-stepf" title="Next frame (.)" aria-label="Next frame">▶|</button>' +
-        '<button type="button" class="lvp-btn lvp-pip" title="Picture-in-picture (P)" aria-label="Picture in picture">⧉</button>' +
-        '<button type="button" class="lvp-btn lvp-scale" title="Video scale (+/-)">⤢</button>' +
-        '<button type="button" class="lvp-btn lvp-native" title="Use the browser\u2019s native controls">⚙</button>' +
-        '<button type="button" class="lvp-btn lvp-fs" title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>' +
+    const shell = document.createElement('div');   // scales + scrolls
+    shell.className = 'lvp-shell';
+    wrap.appendChild(shell);
+
+    const stage = document.createElement('div');   // the visible box
+    stage.className = 'lvp-stage';
+    shell.appendChild(stage);
+    stage.appendChild(video);
+
+    // fill: shown while no frame is decoded yet
+    const fill = document.createElement('div');
+    fill.className = 'lvp-fill';
+    fill.textContent = '🎬';
+    stage.appendChild(fill);
+
+    const ui = document.createElement('div');      // the overlay surface
+    ui.className = 'lvp-ui';
+    stage.appendChild(ui);
+
+    // gradient + control stack
+    ui.innerHTML =
+      '<div class="lvp-gradient"></div>' +
+      '<div class="lvp-center"><button type="button" class="lvp-bigplay" title="Play (K)" aria-label="Play">▶</button>' +
+        '<div class="lvp-spinner" hidden></div></div>' +
+      '<button type="button" class="lvp-skip lvp-skipb" title="Double left: back 10 s">« 10</button>' +
+      '<button type="button" class="lvp-skip lvp-skipf" title="Double right: forward 10 s">10 »</button>' +
+      '<div class="lvp-bar">' +
+        '<div class="lvp-seek" role="slider" aria-label="Seek" tabindex="0">' +
+          '<div class="lvp-track"><div class="lvp-buffer"></div><div class="lvp-played"><div class="lvp-knob"></div></div></div>' +
+          '<div class="lvp-hovertime"></div>' +
+        '</div>' +
+        '<div class="lvp-row">' +
+          '<button type="button" class="lvp-btn lvp-play" title="Play (K)" aria-label="Play">▶</button>' +
+          '<button type="button" class="lvp-btn lvp-back" title="Back 10 s (J)" aria-label="Back 10 seconds">«</button>' +
+          '<button type="button" class="lvp-btn lvp-fwd" title="Forward 10 s (L)" aria-label="Forward 10 seconds">»</button>' +
+          '<div class="lvp-time"><span class="lvp-cur">00:00</span><span class="lvp-dur"> / 00:00</span></div>' +
+          '<div class="lvp-volume"><button type="button" class="lvp-btn lvp-mute" title="Mute (M)" aria-label="Mute">🔊</button>' +
+            '<input type="range" class="lvp-vol" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>' +
+          '<div class="lvp-spacer"></div>' +
+          '<button type="button" class="lvp-btn lvp-pip" title="Picture-in-picture (P)" aria-label="Picture in picture">⧉</button>' +
+          '<button type="button" class="lvp-btn lvp-settings" title="Settings" aria-label="Settings" aria-haspopup="menu">⚙</button>' +
+          '<button type="button" class="lvp-btn lvp-fs" title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>' +
+        '</div>' +
       '</div>';
-    wrap.appendChild(bar);
 
-    // scale chip shows the current zoom
-    const scaleChip = document.createElement('div');
-    scaleChip.className = 'lvp-scalechip';
-    scaleChip.textContent = '100%';
-    wrap.appendChild(scaleChip);
+    // settings menu (speed / loop / frame step / scale / native mode)
+    const menu = document.createElement('div');
+    menu.className = 'lvp-menu';
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
+    ui.appendChild(menu);
 
-    const q = (sel) => wrap.querySelector(sel);
+    // native mode pill — always visible when native controls are on, so the
+    // custom surface can always be brought back
+    const nativePill = document.createElement('button');
+    nativePill.type = 'button';
+    nativePill.className = 'lvp-nativepill';
+    nativePill.textContent = '⚙ Lumen controls';
+    nativePill.title = 'Switch back to the custom controls';
+    nativePill.hidden = true;
+    stage.appendChild(nativePill);
+
+    const q = (sel) => stage.querySelector(sel);
     const els = {
+      fill, ui, bigplay: q('.lvp-bigplay'), spinner: q('.lvp-spinner'),
+      skipb: q('.lvp-skipb'), skipf: q('.lvp-skipf'),
       play: q('.lvp-play'), back: q('.lvp-back'), fwd: q('.lvp-fwd'),
       cur: q('.lvp-cur'), dur: q('.lvp-dur'), seek: q('.lvp-seek'),
       track: q('.lvp-track'), buffer: q('.lvp-buffer'), played: q('.lvp-played'),
-      vol: q('.lvp-vol'), mute: q('.lvp-mute'), rate: q('.lvp-rate'),
-      loop: q('.lvp-loop'), stepb: q('.lvp-stepb'), stepf: q('.lvp-stepf'),
-      pip: q('.lvp-pip'), fs: q('.lvp-fs'), scale: q('.lvp-scale'), native: q('.lvp-native'),
+      hovertime: q('.lvp-hovertime'), vol: q('.lvp-vol'), mute: q('.lvp-mute'),
+      pip: q('.lvp-pip'), fs: q('.lvp-fs'), settings: q('.lvp-settings'),
+      gradient: q('.lvp-gradient'), center: q('.lvp-center'),
     };
 
     let scale = mine.scale || 100;
-    let showNative = false;
+    let nativeMode = false;    // true = the browser's own controls
 
-    // ---- applying state ----
-    function applyScale() {
+    // ---- size: honor width/height attributes, then scale on top ----
+    // A "75%" width makes the video 3/4 of the column; "480" pins pixels.
+    // The scale control multiplies (a 480-wide video at 150% shows 720 px
+    // wide). The stage gets the computed size so the control overlay and the
+    // seek bar always match the visible box, and anything wider than the
+    // column scrolls sideways inside .lvp-shell instead of stretching the
+    // page or being clipped by it.
+    const attrW = parseSizeAttr(video.getAttribute('width'));
+    const attrH = parseSizeAttr(video.getAttribute('height'));
+    function applySize() {
       scale = Math.max(25, Math.min(150, Math.round(scale / 5) * 5));
-      video.style.width = scale + '%';
-      video.style.maxWidth = 'none';
-      scaleChip.textContent = scale + '%';
-      wrap.dataset.scale = scale;
+      let w, h;
+      if (attrW) {
+        w = attrW.pct !== undefined ? attrW.pct + '%' : (attrW.px * scale / 100) + 'px';
+        if (attrH && attrH.px) h = (attrH.px * scale / 100) + 'px';
+        else if (attrH && attrH.pct) h = attrH.pct + '%';
+      } else {
+        // no width attribute: scale relative to the column
+        w = (scale === 100) ? '100%' : 'calc(' + scale + '% * (var(--lvp-base, 100)))';
+        w = scale + '%'; // percentage of the stage's parent box
+      }
+      stage.style.width = w || '';
+      stage.style.height = h || '';
+      if (scale !== 100 || (attrW && attrW.px)) stage.classList.add('lvp-sized');
+      else stage.classList.remove('lvp-sized');
+      stage.dataset.scale = scale;
+      stage.dataset.width = video.getAttribute('width') || '';
       persist();
     }
+
     function persist() {
       const p = loadVideoPrefs();
-      p[key] = Object.assign(p[key] || {}, { scale, speed: video.playbackRate, volume: video.volume, muted: video.muted });
+      p[key] = Object.assign(p[key] || {}, {
+        scale, speed: video.playbackRate, volume: video.volume,
+        muted: video.muted, loop: video.loop,
+      });
       saveVideoPrefs(p);
     }
-    function setPlayIcon() { els.play.textContent = video.paused ? '▶' : '⏸'; }
+    function setPlayIcons() {
+      const t = video.paused ? '▶' : '⏸';
+      els.play.textContent = t;
+      els.bigplay.textContent = t;
+      els.center.classList.toggle('playing', !video.paused);
+    }
 
     // restore saved preferences for this video
-    if (mine.speed) { video.playbackRate = mine.speed; els.rate.textContent = mine.speed + '×'; }
+    if (mine.speed) video.playbackRate = mine.speed;
     if (typeof mine.volume === 'number') video.volume = mine.volume;
     if (typeof mine.muted === 'boolean') video.muted = mine.muted;
+    if (mine.loop) video.loop = true;
     els.vol.value = video.muted ? 0 : video.volume;
-    applyScale();
+    applySize();
+
+    // ---- auto-hiding overlay ----
+    let hideTimer = null;
+    function wake() {
+      ui.classList.add('lvp-awake');
+      ui.classList.remove('lvp-idle');
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        // keep the surface while paused-with-no-frame, in menus, or when the
+        // pointer still sits over the bar
+        if (!video.paused && !menuOpen && !ui.matches(':hover')) {
+          ui.classList.add('lvp-idle');
+          ui.classList.remove('lvp-awake');
+        } else wake();
+      }, 2500);
+    }
+    stage.addEventListener('pointermove', wake);
+    stage.addEventListener('pointerdown', wake);
+    stage.addEventListener('focusin', wake);
+
+    // ---- loading / first frame ----
+    video.addEventListener('waiting', () => { els.spinner.hidden = false; });
+    video.addEventListener('playing', () => { els.spinner.hidden = true; });
+    video.addEventListener('loadeddata', () => {
+      els.fill.hidden = true;
+      // intrinsic aspect ratio drives the stage height from now on
+      if (video.videoHeight) stage.style.aspectRatio = video.videoWidth + '/' + video.videoHeight;
+      updTime();
+    });
+    video.addEventListener('error', () => {
+      els.fill.textContent = '⚠';
+      els.fill.title = 'This video could not be loaded';
+    });
 
     // ---- media events → UI ----
     const updTime = () => {
@@ -1310,23 +1405,24 @@ const Lumen = (() => {
     };
     video.addEventListener('timeupdate', updTime);
     video.addEventListener('progress', () => {
-      // paint the buffered spans as a single widest range (enough for a doc player)
       let end = 0;
       try { for (let i = 0; i < video.buffered.length; i++) end = Math.max(end, video.buffered.end(i)); } catch (e) {}
       if (isFinite(video.duration) && video.duration > 0) els.buffer.style.width = (end / video.duration * 100) + '%';
     });
-    video.addEventListener('play', setPlayIcon);
-    video.addEventListener('pause', setPlayIcon);
-    video.addEventListener('ended', setPlayIcon);
+    video.addEventListener('play', () => { setPlayIcons(); wake(); });
+    video.addEventListener('pause', () => { setPlayIcons(); wake(); });
+    video.addEventListener('ended', setPlayIcons);
     video.addEventListener('volumechange', () => {
-      els.mute.textContent = (video.muted || video.volume === 0) ? '🔇' : '🔊';
+      els.mute.textContent = (video.muted || video.volume === 0) ? '🔇' : (video.volume < .5 ? '🔉' : '🔊');
       els.vol.value = video.muted ? 0 : video.volume;
       persist();
     });
-    video.addEventListener('ratechange', () => { els.rate.textContent = video.playbackRate + '×'; persist(); });
+    video.addEventListener('ratechange', () => persist());
     updTime();
+    setPlayIcons();
+    els.mute.textContent = (video.muted || video.volume === 0) ? '🔇' : '🔊';
 
-    // ---- seeking (pointer + keyboard) ----
+    // ---- seeking (pointer + keyboard + hover tooltip) ----
     function seekTo(clientX) {
       const r = els.track.getBoundingClientRect();
       const pct = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
@@ -1334,7 +1430,18 @@ const Lumen = (() => {
     }
     let seeking = false;
     els.track.addEventListener('pointerdown', (e) => { seeking = true; els.track.setPointerCapture(e.pointerId); seekTo(e.clientX); });
-    els.track.addEventListener('pointermove', (e) => { if (seeking) seekTo(e.clientX); });
+    els.track.addEventListener('pointermove', (e) => {
+      if (seeking) seekTo(e.clientX);
+      // hover tooltip follows the pointer with the time under it
+      if (isFinite(video.duration)) {
+        const r = els.track.getBoundingClientRect();
+        const pct = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+        els.hovertime.textContent = fmtTime(pct * video.duration);
+        els.hovertime.style.left = (pct * 100) + '%';
+        els.hovertime.hidden = false;
+      }
+    });
+    els.track.addEventListener('pointerleave', () => { els.hovertime.hidden = true; });
     els.track.addEventListener('pointerup', (e) => { seeking = false; try { els.track.releasePointerCapture(e.pointerId); } catch (err) {} });
     els.seek.addEventListener('keydown', (e) => {
       if (!isFinite(video.duration)) return;
@@ -1342,92 +1449,134 @@ const Lumen = (() => {
       if (step !== undefined) { e.preventDefault(); video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + step)); }
     });
 
-    // ---- buttons ----
+    // ---- play + skip gestures ----
     const togglePlay = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
     els.play.addEventListener('click', togglePlay);
-    els.back.addEventListener('click', () => { video.currentTime = Math.max(0, video.currentTime - 10); });
-    els.fwd.addEventListener('click', () => { video.currentTime += 10; });
+    els.bigplay.addEventListener('click', togglePlay);
+    // click on the video area (not on the bar) toggles play; dblclick
+    // left/right thirds skips ±10 s; dblclick center is fullscreen
+    let clickTimer = null;
+    stage.addEventListener('click', (e) => {
+      if (nativeMode) return;                      // the browser bar owns clicks
+      if (e.target.closest('.lvp-bar, .lvp-menu, .lvp-bigplay, .lvp-nativepill, .lvp-skip')) return;
+      if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; return; } // a dblclick is coming
+      clickTimer = setTimeout(() => { clickTimer = null; togglePlay(); }, 220);
+    });
+    stage.addEventListener('dblclick', (e) => {
+      if (nativeMode) return;
+      if (e.target.closest('.lvp-bar, .lvp-menu, .lvp-bigplay, .lvp-nativepill, .lvp-skip')) return;
+      if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+      const r = stage.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width;
+      if (x < 0.33) { video.currentTime = Math.max(0, video.currentTime - 10); flash('« 10s'); }
+      else if (x > 0.67) { video.currentTime += 10; flash('10s »'); }
+      else toggleFS();
+    });
+    // the visible skip buttons act as one-shot hints on the thirds
+    function flash(txt) {
+      const f = document.createElement('div');
+      f.className = 'lvp-flash';
+      f.textContent = txt;
+      stage.appendChild(f);
+      setTimeout(() => f.remove(), 600);
+    }
+    els.skipb.addEventListener('click', () => { video.currentTime = Math.max(0, video.currentTime - 10); });
+    els.skipf.addEventListener('click', () => { video.currentTime += 10; });
+
+    // ---- volume ----
     els.mute.addEventListener('click', () => { video.muted = !video.muted; });
     els.vol.addEventListener('input', () => { video.volume = +els.vol.value; video.muted = false; });
-    els.loop.addEventListener('click', () => {
-      video.loop = !video.loop;
-      els.loop.classList.toggle('on', video.loop);
-      toast(video.loop ? 'Loop on' : 'Loop off', '↻');
-    });
-    // frame step at 1/30 s (falls back gracefully for other frame rates)
-    els.stepb.addEventListener('click', () => { video.pause(); video.currentTime = Math.max(0, video.currentTime - 1 / 30); });
-    els.stepf.addEventListener('click', () => { video.pause(); video.currentTime += 1 / 30; });
-    // playback speed: click cycles 1 → 1.25 → 1.5 → 2 → 0.75 → 0.5 → 1
-    const RATES = [1, 1.25, 1.5, 2, 0.75, 0.5];
-    els.rate.addEventListener('click', () => {
-      const i = RATES.indexOf(video.playbackRate);
-      video.playbackRate = RATES[(i + 1 + RATES.length) % RATES.length];
-    });
-    els.rate.style.cursor = 'pointer';
-    els.rate.title = 'Playback speed — click to cycle';
-    // PiP (not every browser has it)
-    if (!document.pictureInPictureEnabled || !video.disablePictureInPicture) { els.pip.style.display = 'none'; }
+
+    // ---- fullscreen & PiP ----
+    const toggleFS = () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
+      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+      else toast('Fullscreen unavailable', '⛶');
+    };
+    els.fs.addEventListener('click', toggleFS);
+    // PiP: hide the button only when the API is genuinely unavailable
+    const pipOK = 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled && (video.disablePictureInPicture !== true);
+    if (!pipOK) els.pip.style.display = 'none';
     else els.pip.addEventListener('click', async () => {
       try {
         if (document.pictureInPictureElement) await document.exitPictureInPicture();
         else await video.requestPictureInPicture();
       } catch (e) { toast('Picture-in-picture unavailable here', '⧉'); }
     });
-    // fullscreen
-    const toggleFS = () => {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else (wrap.requestFullscreen || video.webkitEnterFullscreen || function () { toast('Fullscreen unavailable', '⛶'); }).call(wrap);
-    };
-    els.fs.addEventListener('click', toggleFS);
-    video.addEventListener('dblclick', toggleFS);
-    // scale popup: preset buttons + a slider
-    els.scale.addEventListener('click', () => {
-      let pop = wrap.querySelector('.lvp-scalepop');
-      if (pop) { pop.remove(); return; }
-      pop = document.createElement('div');
-      pop.className = 'lvp-scalepop';
-      pop.innerHTML =
-        '<div class="lvp-scalepop-title">Video scale</div>' +
-        '<div class="lvp-scalepresets">' +
-          '<button type="button" data-s="50">50%</button>' +
-          '<button type="button" data-s="75">75%</button>' +
-          '<button type="button" data-s="100" class="on">100%</button>' +
-          '<button type="button" data-s="125">125%</button>' +
-          '<button type="button" data-s="150">150%</button>' +
-        '</div>' +
-        '<input type="range" min="25" max="150" step="5" value="' + scale + '" aria-label="Scale percent">';
-      wrap.appendChild(pop);
-      const slider = pop.querySelector('input');
-      slider.addEventListener('input', () => { scale = +slider.value; applyScale(); });
-      pop.querySelectorAll('.lvp-scalepresets button').forEach(b => {
-        b.addEventListener('click', () => {
-          scale = +b.dataset.s; applyScale();
-          pop.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-          slider.value = b.dataset.s;
-        });
-      });
-      setTimeout(() => {
-        const closer = (ev) => {
-          if (!pop.contains(ev.target) && ev.target !== els.scale) { pop.remove(); document.removeEventListener('mousedown', closer, true); }
-        };
-        document.addEventListener('mousedown', closer, true);
-      }, 0);
-    });
-    // native toggle: put the browser's own controls back / take ours off
-    els.native.addEventListener('click', () => {
-      showNative = !showNative;
-      video.controls = showNative;
-      bar.classList.toggle('lvp-hidden', showNative);
-      wrap.classList.toggle('lvp-native', showNative);
-    });
-    // click on the video itself toggles play (except during native mode)
-    video.addEventListener('click', () => { if (!showNative) togglePlay(); });
 
-    // ---- keyboard shortcuts (the player must contain focus) ----
-    wrap.tabIndex = -1;
-    wrap.addEventListener('keydown', (e) => {
-      // don't hijack keys while the user works the volume slider / seek slider
-      if (e.target !== wrap && e.target !== video) return;
+    // ---- settings menu ----
+    let menuOpen = false;
+    function renderMenu() {
+      const rates = [0.5, 0.75, 1, 1.25, 1.5, 2];
+      menu.innerHTML =
+        '<div class="lvp-menu-title">Speed</div>' +
+        '<div class="lvp-menu-row">' + rates.map(r =>
+          '<button type="button" class="lvp-mrate' + (video.playbackRate === r ? ' on' : '') + '" data-r="' + r + '">' + r + '×</button>').join('') + '</div>' +
+        '<div class="lvp-menu-title">Scale' + (stage.dataset.width ? ' (on ' + stage.dataset.width + ' width)' : '') + '</div>' +
+        '<div class="lvp-menu-row lvp-scale-row">' +
+          '<button type="button" class="lvp-mrate lvp-mscale" data-s="-10">−</button>' +
+          '<input type="range" class="lvp-mslider" min="25" max="150" step="5" value="' + scale + '" aria-label="Scale percent">' +
+          '<span class="lvp-mval">' + scale + '%</span>' +
+          '<button type="button" class="lvp-mrate lvp-mscale" data-s="10">+</button>' +
+          '<button type="button" class="lvp-mrate lvp-mscale" data-s="100">Fit</button>' +
+        '</div>' +
+        '<div class="lvp-menu-row">' +
+          '<label class="lvp-mlabel"><input type="checkbox" class="lvp-mloop"' + (video.loop ? ' checked' : '') + '> Loop</label>' +
+          '<label class="lvp-mlabel"><input type="checkbox" class="lvp-mnative"' + (nativeMode ? ' checked' : '') + '> Native controls</label>' +
+        '</div>' +
+        '<div class="lvp-menu-title">Frame step</div>' +
+        '<div class="lvp-menu-row">' +
+          '<button type="button" class="lvp-mrate lvp-mstep" data-d="-1">|◀ prev</button>' +
+          '<button type="button" class="lvp-mrate lvp-mstep" data-d="1">next ▶|</button>' +
+          '<span class="lvp-mhint">also , and . keys</span>' +
+        '</div>';
+      // wire
+      menu.querySelectorAll('.lvp-mrate[data-r]').forEach(b => b.addEventListener('click', () => {
+        video.playbackRate = +b.dataset.r; renderMenu();
+      }));
+      const slider = menu.querySelector('.lvp-mslider');
+      slider.addEventListener('input', () => { scale = +slider.value; applySize(); menu.querySelector('.lvp-mval').textContent = scale + '%'; });
+      menu.querySelectorAll('.lvp-mscale').forEach(b => b.addEventListener('click', () => {
+        scale = b.dataset.s === '100' ? 100 : scale + (+b.dataset.s);
+        applySize(); renderMenu();
+      }));
+      menu.querySelector('.lvp-mloop').addEventListener('change', (e) => { video.loop = e.target.checked; persist(); });
+      menu.querySelector('.lvp-mnative').addEventListener('change', (e) => { setNative(e.target.checked); });
+      menu.querySelectorAll('.lvp-mstep').forEach(b => b.addEventListener('click', () => {
+        video.pause();
+        video.currentTime = Math.max(0, video.currentTime + (+b.dataset.d) / 30);
+      }));
+    }
+    els.settings.addEventListener('click', () => {
+      menuOpen = !menuOpen;
+      renderMenu();
+      menu.hidden = !menuOpen;
+    });
+    // close the menu on outside clicks / Esc
+    document.addEventListener('pointerdown', (e) => {
+      if (menuOpen && !stage.contains(e.target) && e.target !== els.settings) { menuOpen = false; menu.hidden = true; }
+    });
+
+    // ---- native ↔ custom switching (the v1.3.13 bug: one-way, bar hidden) ----
+    function setNative(on) {
+      nativeMode = on;
+      video.controls = on;
+      ui.classList.toggle('lvp-hidden', on);
+      nativePill.hidden = !on;
+      // in native mode the browser owns gestures: no custom clicks
+      stage.classList.toggle('lvp-nativemode', on);
+      if (on) wake();
+    }
+    nativePill.addEventListener('click', () => { setNative(false); menuOpen = false; menu.hidden = true; });
+    if (wantedNative) setNative(true);   // kept for future use — never true now
+
+    // ---- keyboard shortcuts (target = video/stage, keys bubble here) ----
+    stage.tabIndex = 0;
+    stage.setAttribute('role', 'region');
+    stage.setAttribute('aria-label', 'Video player');
+    stage.addEventListener('keydown', (e) => {
+      if (e.target !== stage && e.target !== video) return;
       const k = e.key.toLowerCase();
       let used = true;
       if (e.code === 'Space' || k === 'k') { if (video.paused) video.play().catch(() => {}); else video.pause(); }
@@ -1439,25 +1588,21 @@ const Lumen = (() => {
       else if (e.key === 'ArrowDown') video.volume = Math.max(0, video.volume - .1);
       else if (k === 'm') video.muted = !video.muted;
       else if (k === 'f') toggleFS();
-      else if (k === 'p' && document.pictureInPictureEnabled && video.disablePictureInPicture) {
+      else if (k === 'p' && pipOK) {
         (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {});
       }
-      else if (k === 'r') { els.loop.click(); }
+      else if (k === 'r') { video.loop = !video.loop; persist(); toast(video.loop ? 'Loop on' : 'Loop off', '↻'); }
       else if (e.key === ',') { video.pause(); video.currentTime = Math.max(0, video.currentTime - 1 / 30); }
       else if (e.key === '.') { video.pause(); video.currentTime += 1 / 30; }
-      else if (e.key === '+' || e.key === '=') { scale += 10; applyScale(); }
-      else if (e.key === '-') { scale -= 10; applyScale(); }
+      else if (e.key === '+' || e.key === '=') { scale += 10; applyScaleFromKeys(); }
+      else if (e.key === '-') { scale -= 10; applyScaleFromKeys(); }
       else if (/^[0-9]$/.test(e.key) && isFinite(video.duration)) { video.currentTime = video.duration * (+e.key / 10); }
       else used = false;
       if (used) { e.preventDefault(); e.stopPropagation(); }
     });
-    // focus the wrap when the video is tabbed into, so shortcuts work
-    video.tabIndex = 0;
-    video.addEventListener('focus', () => { /* let focus sit on the video; keys bubble to wrap */ });
-
-    setPlayIcon();
-    els.mute.textContent = (video.muted || video.volume === 0) ? '🔇' : '🔊';
+    function applyScaleFromKeys() { applySize(); flash(scale + '%'); }
   }
+
 
   // -------- Swagger / OpenAPI renderer --------
   // Credentials are stored per-spec in memory only — never persisted to localStorage.
@@ -6365,6 +6510,19 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       { keys: [MOD, 'K'], label: 'Link to a page (inside the editor)' },
       { keys: ['H'], label: 'Version history' },
     ] },
+    { title: 'Video player (focus the video first)', rows: [
+      { keys: ['Space', 'K'], label: 'Play / pause' },
+      { keys: ['J', 'L'], label: 'Back / forward 10 s' },
+      { keys: ['←', '→'], label: 'Back / forward 5 s' },
+      { keys: [',', '.'], label: 'Previous / next frame (paused)' },
+      { keys: ['↑', '↓'], label: 'Volume up / down' },
+      { keys: ['M'], label: 'Mute' },
+      { keys: ['F'], label: 'Fullscreen (also double-click the middle)' },
+      { keys: ['P'], label: 'Picture-in-picture' },
+      { keys: ['R'], label: 'Loop on / off' },
+      { keys: ['+', '−'], label: 'Scale up / down (25–150%)' },
+      { keys: ['0–9'], label: 'Jump to 0–90% of the video' },
+    ] },
     { title: 'General', rows: [
       { keys: [MOD, 'S'], label: 'Save a copy of the whole file (outside the editor)' },
       { keys: ['Esc'], label: 'Close the top dialog, menu or panel' },
@@ -6795,7 +6953,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.13', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.14', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;

@@ -1289,68 +1289,134 @@ input[type="range"]::-moz-range-thumb {
 .markdown audio { width: 100%; margin: 1em 0; border-radius: 8px; }
 
 /* ============================================================
-   v1.3.13 — CUSTOM VIDEO PLAYER (.lvp)
+   v1.3.14 — CUSTOM VIDEO PLAYER (.lvp, overlay design)
    ============================================================ */
-.markdown .lvp, .lvp {
-  position: relative; display: block; margin: 1em 0; border-radius: 8px;
-  overflow: hidden; border: 1px solid var(--border); background: #000;
+.lvp { margin: 1em 0; border-radius: 8px; }
+.lvp-shell {
+  overflow-x: auto; overflow-y: hidden; border-radius: 8px;
+  border: 1px solid var(--border); background: #000;
   max-width: 100%;
 }
-.lvp video { display: block; max-width: 100%; width: 100%; height: auto; border: 0; margin: 0; border-radius: 0; }
-/* a scaled video may exceed its column: the wrapper lets it, page still scrolls */
-.lvp.lvp-scaled video { width: var(--lvp-scale, 100%); max-width: none; }
-
-.lvp-bar {
-  display: flex; align-items: center; gap: 6px; padding: 6px 10px;
-  background: linear-gradient(to top, rgba(0,0,0,.88), rgba(0,0,0,.55));
-  color: #fff; font-size: 12px; flex-wrap: wrap;
+.lvp-stage {
+  position: relative; display: block; width: 100%; background: #000;
+  line-height: 0; outline: none;   /* NO max-width: a pinned/scaled stage may
+  exceed the column on purpose — the shell scrolls instead of squeezing */
 }
-.lvp-bar.lvp-hidden { display: none; }
+.lvp-stage:focus-visible { box-shadow: 0 0 0 2px var(--accent); border-radius: 8px; }
+.lvp video {
+  display: block; width: 100%; height: auto; max-width: none;
+  border: 0; margin: 0; border-radius: 0; background: transparent;
+}
+/* a size given on the tag pins the stage; the video fills it */
+.lvp-stage.lvp-sized video { width: 100%; height: 100%; object-fit: contain; }
+.lvp-fill {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 34px; color: rgba(255,255,255,.5); pointer-events: none;
+}
+/* ---- overlay surface ---- */
+.lvp-ui { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; z-index: 2; }
+.lvp-ui.lvp-hidden { display: none; }
+.lvp-gradient {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to top, rgba(0,0,0,.75) 0, rgba(0,0,0,.25) 40%, transparent 70%);
+  opacity: 1; transition: opacity .25s;
+}
+.lvp-ui.lvp-idle .lvp-gradient, .lvp-ui.lvp-idle .lvp-bar { opacity: 0; }
+.lvp-bar { transition: opacity .25s; padding: 14px 12px 8px; }
+.lvp-row { display: flex; align-items: center; gap: 2px; }
 .lvp-btn {
-  background: transparent; border: 0; color: #fff; font-size: 13px;
-  min-width: 26px; height: 26px; border-radius: 6px; cursor: pointer;
+  background: transparent; border: 0; color: #fff; font-size: 15px;
+  min-width: 30px; height: 30px; border-radius: 6px; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; padding: 0 4px;
 }
-.lvp-btn:hover { background: rgba(255,255,255,.18); }
-.lvp-btn.on { background: var(--accent-dim); color: var(--accent-text); }
-.lvp-time { font-variant-numeric: tabular-nums; opacity: .95; white-space: nowrap; }
-.lvp-time .lvp-dur { opacity: .6; }
-.lvp-volume { display: inline-flex; align-items: center; gap: 4px; }
-.lvp-vol { width: 64px; accent-color: var(--accent); }
+.lvp-btn:hover { background: rgba(255,255,255,.2); }
+.lvp-time { font-variant-numeric: tabular-nums; color: #fff; font-size: 12.5px; padding: 0 6px; white-space: nowrap; }
+.lvp-time .lvp-dur { opacity: .65; }
+.lvp-volume { display: inline-flex; align-items: center; gap: 2px; }
+.lvp-vol { width: 0; opacity: 0; transition: all .2s; accent-color: var(--accent); }
+.lvp-volume:hover .lvp-vol, .lvp-vol:focus { width: 70px; opacity: 1; }
 .lvp-spacer { flex: 1; }
-.lvp-rate { cursor: pointer; padding: 2px 6px; border-radius: 6px; }
-.lvp-rate:hover { background: rgba(255,255,255,.18); }
-
 /* seek bar */
-.lvp-seek { padding: 6px 0 2px; flex-basis: 100%; outline: none; }
-.lvp-seek:focus .lvp-track { box-shadow: 0 0 0 2px var(--accent-dim); }
-.lvp-track { position: relative; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); cursor: pointer; }
-.lvp-buffer { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255,255,255,.45); border-radius: 3px; }
+.lvp-seek { padding: 0 2px; outline: none; margin-bottom: 4px; }
+.lvp-track { position: relative; height: 5px; transition: height .15s; border-radius: 3px; background: rgba(255,255,255,.28); cursor: pointer; }
+.lvp-seek:hover .lvp-track { height: 8px; }
+.lvp-buffer { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255,255,255,.42); border-radius: 3px; }
 .lvp-played { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); border-radius: 3px; }
-.lvp-knob { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); }
-
-/* scale chip + popup */
-.lvp-scalechip {
-  position: absolute; top: 8px; right: 8px; z-index: 2;
-  background: rgba(0,0,0,.65); color: #fff; font-size: 11px; padding: 2px 8px;
-  border-radius: 999px; pointer-events: none;
+.lvp-knob { position: absolute; right: -6px; top: 50%; transform: translateY(-50%) scale(0); width: 13px; height: 13px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); transition: transform .15s; }
+.lvp-seek:hover .lvp-knob { transform: translateY(-50%) scale(1); }
+.lvp-hovertime {
+  position: absolute; bottom: 16px; transform: translateX(-50%);
+  background: rgba(0,0,0,.85); color: #fff; font-size: 11.5px; padding: 2px 7px;
+  border-radius: 6px; white-space: nowrap; pointer-events: none; line-height: 1.3;
 }
-.lvp[data-scale="100"] .lvp-scalechip { display: none; }
-.lvp-scalepop {
-  position: absolute; top: 40px; right: 10px; z-index: 5;
-  background: var(--bg-2, #14171f); color: var(--fg, #c7ccd6);
-  border: 1px solid var(--border, #262b36); border-radius: 10px;
-  padding: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.5); width: 210px;
+/* center play + spinner */
+.lvp-center { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.lvp-bigplay {
+  pointer-events: auto; width: 62px; height: 62px; border-radius: 50%;
+  background: rgba(0,0,0,.55); color: #fff; font-size: 26px; border: 0; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  backdrop-filter: blur(2px); transition: transform .15s, opacity .2s;
 }
-.lvp-scalepop-title { font-size: 11px; font-weight: 700; margin-bottom: 8px; letter-spacing: .4px; text-transform: uppercase; opacity: .8; }
-.lvp-scalepresets { display: flex; gap: 4px; margin-bottom: 8px; }
-.lvp-scalepresets button {
-  flex: 1; padding: 4px 0; font-size: 11.5px; border-radius: 6px; cursor: pointer;
-  border: 1px solid var(--border, #262b36); background: var(--bg, #0b0d12); color: inherit;
+.lvp-bigplay:hover { background: var(--accent); transform: scale(1.06); }
+.lvp-center.playing .lvp-bigplay { opacity: 0; pointer-events: none; }
+.lvp-center.playing:hover .lvp-bigplay { opacity: .85; pointer-events: auto; }
+.lvp-spinner {
+  width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.25);
+  border-top-color: #fff; animation: lvp-spin .8s linear infinite; position: absolute;
 }
-.lvp-scalepresets button.on { border-color: var(--accent); background: var(--accent-dim); }
-.lvp-scalepop input[type="range"] { width: 100%; accent-color: var(--accent); }
-.lvp-native video { max-width: 100%; }
+@keyframes lvp-spin { to { transform: rotate(360deg); } }
+/* skip hints on the thirds */
+.lvp-skip {
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 1;
+  background: rgba(0,0,0,.5); color: #fff; border: 0; border-radius: 8px;
+  font-size: 13px; padding: 6px 10px; opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+.lvp-skipb { left: 4%; } .lvp-skipf { right: 4%; }
+.lvp-ui:not(.lvp-idle) .lvp-skip { opacity: .85; pointer-events: auto; }
+/* double-click flash */
+.lvp-flash {
+  position: absolute; top: 14%; left: 50%; transform: translateX(-50%);
+  background: rgba(0,0,0,.7); color: #fff; padding: 6px 14px; border-radius: 8px;
+  font-size: 14px; pointer-events: none; animation: lvp-fade .6s forwards; z-index: 5;
+}
+@keyframes lvp-fade { from { opacity: 1; } to { opacity: 0; } }
+/* ---- settings menu ---- */
+.lvp-menu {
+  position: absolute; right: 10px; bottom: 58px; z-index: 6;
+  background: rgba(8, 10, 14, .96); color: #e8ecf2; border: 1px solid rgba(255,255,255,.12);
+  border-radius: 10px; padding: 10px 12px; width: 252px;
+  box-shadow: 0 12px 32px rgba(0,0,0,.5); backdrop-filter: blur(6px);
+  font-size: 12.5px;
+}
+.lvp-menu-title { font-size: 10.5px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; opacity: .6; margin: 6px 0 4px; }
+.lvp-menu-title:first-child { margin-top: 0; }
+.lvp-menu-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.lvp-mrate {
+  flex: 0 0 auto; background: rgba(255,255,255,.08); color: #e8ecf2; border: 0;
+  border-radius: 6px; padding: 4px 8px; cursor: pointer; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.lvp-mrate:hover { background: rgba(255,255,255,.18); }
+.lvp-mrate.on { background: var(--accent); color: #fff; }
+.lvp-mslider { flex: 1; accent-color: var(--accent); min-width: 60px; }
+.lvp-mval { width: 38px; text-align: center; font-variant-numeric: tabular-nums; }
+.lvp-mlabel { display: flex; align-items: center; gap: 6px; padding: 4px 2px; cursor: pointer; flex: 1 1 45%; }
+.lvp-mlabel input { accent-color: var(--accent); }
+.lvp-mhint { opacity: .55; margin-left: auto; padding: 0 2px; }
+/* native-mode pill (always reachable to switch back) */
+.lvp-nativepill {
+  position: absolute; top: 10px; right: 10px; z-index: 7;
+  background: rgba(8, 10, 14, .85); color: #e8ecf2; border: 1px solid rgba(255,255,255,.18);
+  border-radius: 999px; padding: 4px 12px; font-size: 11.5px; cursor: pointer;
+}
+.lvp-nativepill:hover { border-color: var(--accent); }
+/* fullscreen: the wrapper is the fullscreen element */
+.lvp:fullscreen .lvp-shell { border: 0; border-radius: 0; height: 100%; }
+.lvp:fullscreen .lvp-stage, .lvp:fullscreen .lvp-stage video { height: 100%; }
+/* small screens: bar stays compact */
+@media (max-width: 640px) {
+  .lvp-menu { right: 4px; left: 4px; width: auto; }
+  .lvp-vol { width: 54px; opacity: 1; }
+}
 
 .markdown video { max-width: 100%; border-radius: 8px; margin: 1em 0; border: 1px solid var(--border); }
 .markdown .pdf-embed {
@@ -7222,7 +7288,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.13',
+      version: '1.3.14',
       author: '',
       icon: '✦',
     },
@@ -8349,20 +8415,24 @@ const Lumen = (() => {
   }
 
   // ================================================================
-  // v1.3.13 — CUSTOM VIDEO PLAYER
-  // A full control surface built on the native <video> element: play/pause,
-  // seek bar with buffered ranges, volume + mute, playback speed, one-frame
-  // stepping, loop, picture-in-picture, fullscreen, a per-video scale
-  // control (25–150%, persisted per video), double-click/fullscreen
-  // gestures, and keyboard shortcuts on the focused player. The native
-  // controls are switched off (but stay available through a "native" toggle
-  // in the controls menu — some setups, e.g. streaming casts, behave
-  // better with them), and caption/audio tracks are surfaced when the
-  // source provides them.
+  // v1.3.14 — CUSTOM VIDEO PLAYER (overlay design)
+  // A YouTube-style surface built on the native <video> element:
+  //  - controls overlay the video, fade out after 2.5 s of stillness and
+  //    come back on any mouse move / touch / key
+  //  - big center play button + spinner while the file loads
+  //  - seek bar grows on hover with a time tooltip at the pointer
+  //  - double-click left/right thirds of the video skips ±10 s
+  //  - one Settings menu (speed, loop, frame step, scale, controls mode)
+  //  - per-video size: width/height attributes on the tag are honored
+  //    (px or %); the scale control multiplies on top (25–150%)
+  //  - native-controls mode really switches, and shows a small
+  //    "Lumen controls" pill so it can always be switched back
+  //  - everything the old bar had: volume + mute, PiP, fullscreen,
+  //    keyboard shortcuts, persisted speed/scale/volume/mute/loop
   // ================================================================
 
-  // persisted per-video preferences: { [key]: { scale, speed, volume, muted } }
-  const videoPrefsKey = 'lumen.videoPrefs.v1';
+  // persisted per-video preferences: { [key]: { scale, speed, volume, muted, loop } }
+  const videoPrefsKey = 'lumen.videoPrefs.v2';
   function loadVideoPrefs() {
     try { return JSON.parse(localStorage.getItem(videoPrefsKey)) || {}; }
     catch (e) { return {}; }
@@ -8376,24 +8446,18 @@ const Lumen = (() => {
     return 'v' + src.slice(-64);
   }
 
-  const VPLAYER_SHORTCUTS = [
-    ['Space / K', 'Play or pause'],
-    ['J / L', 'Back / forward 10 seconds'],
-    ['← / →', 'Back / forward 5 seconds'],
-    [', / .', 'Previous / next frame (paused)'],
-    ['↑ / ↓', 'Volume up / down'],
-    ['M', 'Mute'],
-    ['F', 'Fullscreen'],
-    ['P', 'Picture-in-picture'],
-    ['R', 'Loop on / off'],
-    ['+ / -', 'Scale up / down (25–150%)'],
-    ['0–9', 'Jump to 0–90% of the video'],
-  ];
-
   function fmtTime(sec) {
     if (!isFinite(sec) || sec < 0) sec = 0;
     const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = Math.floor(sec % 60);
     return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0');
+  }
+
+  // Parse a width/height attribute value: "480", "480px" → px number;
+  // "75%" → percent string. Returns null for garbage.
+  function parseSizeAttr(val) {
+    const m = String(val || '').trim().match(/^(\d+(?:\.\d+)?)\s*(px|%)?$/i);
+    if (!m) return null;
+    return m[2] === '%' ? { pct: parseFloat(m[1]) } : { px: parseFloat(m[1]) };
   }
 
   function enhanceVideoPlayer(video) {
@@ -8405,81 +8469,178 @@ const Lumen = (() => {
     const prefs = loadVideoPrefs();
     const key = videoKey(video);
     const mine = prefs[key] || {};
-    const native = video.controls;      // remember if the page asked for native controls
-    video.controls = false;              // we render our own bar instead
+    const wantedNative = false;   // v1.3.14: the custom player is the default
+    // (a <video controls> tag no longer forces the browser bar — "controls"
+    // stays a switch inside the ⚙ menu, one click away)
+    video.controls = false;              // we render our own surface
 
+    // ---- markup ----
     const wrap = document.createElement('div');
-    wrap.className = 'lvp' + (native ? '' : ' lvp-custom');
+    wrap.className = 'lvp';
     video.parentNode.insertBefore(wrap, video);
-    wrap.appendChild(video);
 
-    // ---- control bar markup ----
-    const bar = document.createElement('div');
-    bar.className = 'lvp-bar';
-    bar.innerHTML =
-      '<div class="lvp-seek" role="slider" aria-label="Seek" tabindex="0">' +
-        '<div class="lvp-track"><div class="lvp-buffer"></div><div class="lvp-played"><div class="lvp-knob"></div></div></div>' +
-      '</div>' +
-      '<div class="lvp-row">' +
-        '<button type="button" class="lvp-btn lvp-play" title="Play (K)" aria-label="Play">▶</button>' +
-        '<button type="button" class="lvp-btn lvp-back" title="Back 10s (J)" aria-label="Back 10 seconds">« 10</button>' +
-        '<button type="button" class="lvp-btn lvp-fwd" title="Forward 10s (L)" aria-label="Forward 10 seconds">10 »</button>' +
-        '<div class="lvp-time"><span class="lvp-cur">00:00</span><span class="lvp-dur"> / 00:00</span></div>' +
-        '<div class="lvp-volume"><button type="button" class="lvp-btn lvp-mute" title="Mute (M)" aria-label="Mute">🔊</button>' +
-          '<input type="range" class="lvp-vol" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>' +
-        '<div class="lvp-spacer"></div>' +
-        '<span class="lvp-rate" title="Playback speed">1×</span>' +
-        '<button type="button" class="lvp-btn lvp-loop" title="Loop (R)" aria-label="Loop">↻</button>' +
-        '<button type="button" class="lvp-btn lvp-stepb" title="Previous frame (,)" aria-label="Previous frame">|◀</button>' +
-        '<button type="button" class="lvp-btn lvp-stepf" title="Next frame (.)" aria-label="Next frame">▶|</button>' +
-        '<button type="button" class="lvp-btn lvp-pip" title="Picture-in-picture (P)" aria-label="Picture in picture">⧉</button>' +
-        '<button type="button" class="lvp-btn lvp-scale" title="Video scale (+/-)">⤢</button>' +
-        '<button type="button" class="lvp-btn lvp-native" title="Use the browser\u2019s native controls">⚙</button>' +
-        '<button type="button" class="lvp-btn lvp-fs" title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>' +
+    const shell = document.createElement('div');   // scales + scrolls
+    shell.className = 'lvp-shell';
+    wrap.appendChild(shell);
+
+    const stage = document.createElement('div');   // the visible box
+    stage.className = 'lvp-stage';
+    shell.appendChild(stage);
+    stage.appendChild(video);
+
+    // fill: shown while no frame is decoded yet
+    const fill = document.createElement('div');
+    fill.className = 'lvp-fill';
+    fill.textContent = '🎬';
+    stage.appendChild(fill);
+
+    const ui = document.createElement('div');      // the overlay surface
+    ui.className = 'lvp-ui';
+    stage.appendChild(ui);
+
+    // gradient + control stack
+    ui.innerHTML =
+      '<div class="lvp-gradient"></div>' +
+      '<div class="lvp-center"><button type="button" class="lvp-bigplay" title="Play (K)" aria-label="Play">▶</button>' +
+        '<div class="lvp-spinner" hidden></div></div>' +
+      '<button type="button" class="lvp-skip lvp-skipb" title="Double left: back 10 s">« 10</button>' +
+      '<button type="button" class="lvp-skip lvp-skipf" title="Double right: forward 10 s">10 »</button>' +
+      '<div class="lvp-bar">' +
+        '<div class="lvp-seek" role="slider" aria-label="Seek" tabindex="0">' +
+          '<div class="lvp-track"><div class="lvp-buffer"></div><div class="lvp-played"><div class="lvp-knob"></div></div></div>' +
+          '<div class="lvp-hovertime"></div>' +
+        '</div>' +
+        '<div class="lvp-row">' +
+          '<button type="button" class="lvp-btn lvp-play" title="Play (K)" aria-label="Play">▶</button>' +
+          '<button type="button" class="lvp-btn lvp-back" title="Back 10 s (J)" aria-label="Back 10 seconds">«</button>' +
+          '<button type="button" class="lvp-btn lvp-fwd" title="Forward 10 s (L)" aria-label="Forward 10 seconds">»</button>' +
+          '<div class="lvp-time"><span class="lvp-cur">00:00</span><span class="lvp-dur"> / 00:00</span></div>' +
+          '<div class="lvp-volume"><button type="button" class="lvp-btn lvp-mute" title="Mute (M)" aria-label="Mute">🔊</button>' +
+            '<input type="range" class="lvp-vol" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>' +
+          '<div class="lvp-spacer"></div>' +
+          '<button type="button" class="lvp-btn lvp-pip" title="Picture-in-picture (P)" aria-label="Picture in picture">⧉</button>' +
+          '<button type="button" class="lvp-btn lvp-settings" title="Settings" aria-label="Settings" aria-haspopup="menu">⚙</button>' +
+          '<button type="button" class="lvp-btn lvp-fs" title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>' +
+        '</div>' +
       '</div>';
-    wrap.appendChild(bar);
 
-    // scale chip shows the current zoom
-    const scaleChip = document.createElement('div');
-    scaleChip.className = 'lvp-scalechip';
-    scaleChip.textContent = '100%';
-    wrap.appendChild(scaleChip);
+    // settings menu (speed / loop / frame step / scale / native mode)
+    const menu = document.createElement('div');
+    menu.className = 'lvp-menu';
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
+    ui.appendChild(menu);
 
-    const q = (sel) => wrap.querySelector(sel);
+    // native mode pill — always visible when native controls are on, so the
+    // custom surface can always be brought back
+    const nativePill = document.createElement('button');
+    nativePill.type = 'button';
+    nativePill.className = 'lvp-nativepill';
+    nativePill.textContent = '⚙ Lumen controls';
+    nativePill.title = 'Switch back to the custom controls';
+    nativePill.hidden = true;
+    stage.appendChild(nativePill);
+
+    const q = (sel) => stage.querySelector(sel);
     const els = {
+      fill, ui, bigplay: q('.lvp-bigplay'), spinner: q('.lvp-spinner'),
+      skipb: q('.lvp-skipb'), skipf: q('.lvp-skipf'),
       play: q('.lvp-play'), back: q('.lvp-back'), fwd: q('.lvp-fwd'),
       cur: q('.lvp-cur'), dur: q('.lvp-dur'), seek: q('.lvp-seek'),
       track: q('.lvp-track'), buffer: q('.lvp-buffer'), played: q('.lvp-played'),
-      vol: q('.lvp-vol'), mute: q('.lvp-mute'), rate: q('.lvp-rate'),
-      loop: q('.lvp-loop'), stepb: q('.lvp-stepb'), stepf: q('.lvp-stepf'),
-      pip: q('.lvp-pip'), fs: q('.lvp-fs'), scale: q('.lvp-scale'), native: q('.lvp-native'),
+      hovertime: q('.lvp-hovertime'), vol: q('.lvp-vol'), mute: q('.lvp-mute'),
+      pip: q('.lvp-pip'), fs: q('.lvp-fs'), settings: q('.lvp-settings'),
+      gradient: q('.lvp-gradient'), center: q('.lvp-center'),
     };
 
     let scale = mine.scale || 100;
-    let showNative = false;
+    let nativeMode = false;    // true = the browser's own controls
 
-    // ---- applying state ----
-    function applyScale() {
+    // ---- size: honor width/height attributes, then scale on top ----
+    // A "75%" width makes the video 3/4 of the column; "480" pins pixels.
+    // The scale control multiplies (a 480-wide video at 150% shows 720 px
+    // wide). The stage gets the computed size so the control overlay and the
+    // seek bar always match the visible box, and anything wider than the
+    // column scrolls sideways inside .lvp-shell instead of stretching the
+    // page or being clipped by it.
+    const attrW = parseSizeAttr(video.getAttribute('width'));
+    const attrH = parseSizeAttr(video.getAttribute('height'));
+    function applySize() {
       scale = Math.max(25, Math.min(150, Math.round(scale / 5) * 5));
-      video.style.width = scale + '%';
-      video.style.maxWidth = 'none';
-      scaleChip.textContent = scale + '%';
-      wrap.dataset.scale = scale;
+      let w, h;
+      if (attrW) {
+        w = attrW.pct !== undefined ? attrW.pct + '%' : (attrW.px * scale / 100) + 'px';
+        if (attrH && attrH.px) h = (attrH.px * scale / 100) + 'px';
+        else if (attrH && attrH.pct) h = attrH.pct + '%';
+      } else {
+        // no width attribute: scale relative to the column
+        w = (scale === 100) ? '100%' : 'calc(' + scale + '% * (var(--lvp-base, 100)))';
+        w = scale + '%'; // percentage of the stage's parent box
+      }
+      stage.style.width = w || '';
+      stage.style.height = h || '';
+      if (scale !== 100 || (attrW && attrW.px)) stage.classList.add('lvp-sized');
+      else stage.classList.remove('lvp-sized');
+      stage.dataset.scale = scale;
+      stage.dataset.width = video.getAttribute('width') || '';
       persist();
     }
+
     function persist() {
       const p = loadVideoPrefs();
-      p[key] = Object.assign(p[key] || {}, { scale, speed: video.playbackRate, volume: video.volume, muted: video.muted });
+      p[key] = Object.assign(p[key] || {}, {
+        scale, speed: video.playbackRate, volume: video.volume,
+        muted: video.muted, loop: video.loop,
+      });
       saveVideoPrefs(p);
     }
-    function setPlayIcon() { els.play.textContent = video.paused ? '▶' : '⏸'; }
+    function setPlayIcons() {
+      const t = video.paused ? '▶' : '⏸';
+      els.play.textContent = t;
+      els.bigplay.textContent = t;
+      els.center.classList.toggle('playing', !video.paused);
+    }
 
     // restore saved preferences for this video
-    if (mine.speed) { video.playbackRate = mine.speed; els.rate.textContent = mine.speed + '×'; }
+    if (mine.speed) video.playbackRate = mine.speed;
     if (typeof mine.volume === 'number') video.volume = mine.volume;
     if (typeof mine.muted === 'boolean') video.muted = mine.muted;
+    if (mine.loop) video.loop = true;
     els.vol.value = video.muted ? 0 : video.volume;
-    applyScale();
+    applySize();
+
+    // ---- auto-hiding overlay ----
+    let hideTimer = null;
+    function wake() {
+      ui.classList.add('lvp-awake');
+      ui.classList.remove('lvp-idle');
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => {
+        // keep the surface while paused-with-no-frame, in menus, or when the
+        // pointer still sits over the bar
+        if (!video.paused && !menuOpen && !ui.matches(':hover')) {
+          ui.classList.add('lvp-idle');
+          ui.classList.remove('lvp-awake');
+        } else wake();
+      }, 2500);
+    }
+    stage.addEventListener('pointermove', wake);
+    stage.addEventListener('pointerdown', wake);
+    stage.addEventListener('focusin', wake);
+
+    // ---- loading / first frame ----
+    video.addEventListener('waiting', () => { els.spinner.hidden = false; });
+    video.addEventListener('playing', () => { els.spinner.hidden = true; });
+    video.addEventListener('loadeddata', () => {
+      els.fill.hidden = true;
+      // intrinsic aspect ratio drives the stage height from now on
+      if (video.videoHeight) stage.style.aspectRatio = video.videoWidth + '/' + video.videoHeight;
+      updTime();
+    });
+    video.addEventListener('error', () => {
+      els.fill.textContent = '⚠';
+      els.fill.title = 'This video could not be loaded';
+    });
 
     // ---- media events → UI ----
     const updTime = () => {
@@ -8491,23 +8652,24 @@ const Lumen = (() => {
     };
     video.addEventListener('timeupdate', updTime);
     video.addEventListener('progress', () => {
-      // paint the buffered spans as a single widest range (enough for a doc player)
       let end = 0;
       try { for (let i = 0; i < video.buffered.length; i++) end = Math.max(end, video.buffered.end(i)); } catch (e) {}
       if (isFinite(video.duration) && video.duration > 0) els.buffer.style.width = (end / video.duration * 100) + '%';
     });
-    video.addEventListener('play', setPlayIcon);
-    video.addEventListener('pause', setPlayIcon);
-    video.addEventListener('ended', setPlayIcon);
+    video.addEventListener('play', () => { setPlayIcons(); wake(); });
+    video.addEventListener('pause', () => { setPlayIcons(); wake(); });
+    video.addEventListener('ended', setPlayIcons);
     video.addEventListener('volumechange', () => {
-      els.mute.textContent = (video.muted || video.volume === 0) ? '🔇' : '🔊';
+      els.mute.textContent = (video.muted || video.volume === 0) ? '🔇' : (video.volume < .5 ? '🔉' : '🔊');
       els.vol.value = video.muted ? 0 : video.volume;
       persist();
     });
-    video.addEventListener('ratechange', () => { els.rate.textContent = video.playbackRate + '×'; persist(); });
+    video.addEventListener('ratechange', () => persist());
     updTime();
+    setPlayIcons();
+    els.mute.textContent = (video.muted || video.volume === 0) ? '🔇' : '🔊';
 
-    // ---- seeking (pointer + keyboard) ----
+    // ---- seeking (pointer + keyboard + hover tooltip) ----
     function seekTo(clientX) {
       const r = els.track.getBoundingClientRect();
       const pct = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
@@ -8515,7 +8677,18 @@ const Lumen = (() => {
     }
     let seeking = false;
     els.track.addEventListener('pointerdown', (e) => { seeking = true; els.track.setPointerCapture(e.pointerId); seekTo(e.clientX); });
-    els.track.addEventListener('pointermove', (e) => { if (seeking) seekTo(e.clientX); });
+    els.track.addEventListener('pointermove', (e) => {
+      if (seeking) seekTo(e.clientX);
+      // hover tooltip follows the pointer with the time under it
+      if (isFinite(video.duration)) {
+        const r = els.track.getBoundingClientRect();
+        const pct = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+        els.hovertime.textContent = fmtTime(pct * video.duration);
+        els.hovertime.style.left = (pct * 100) + '%';
+        els.hovertime.hidden = false;
+      }
+    });
+    els.track.addEventListener('pointerleave', () => { els.hovertime.hidden = true; });
     els.track.addEventListener('pointerup', (e) => { seeking = false; try { els.track.releasePointerCapture(e.pointerId); } catch (err) {} });
     els.seek.addEventListener('keydown', (e) => {
       if (!isFinite(video.duration)) return;
@@ -8523,92 +8696,134 @@ const Lumen = (() => {
       if (step !== undefined) { e.preventDefault(); video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + step)); }
     });
 
-    // ---- buttons ----
+    // ---- play + skip gestures ----
     const togglePlay = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
     els.play.addEventListener('click', togglePlay);
-    els.back.addEventListener('click', () => { video.currentTime = Math.max(0, video.currentTime - 10); });
-    els.fwd.addEventListener('click', () => { video.currentTime += 10; });
+    els.bigplay.addEventListener('click', togglePlay);
+    // click on the video area (not on the bar) toggles play; dblclick
+    // left/right thirds skips ±10 s; dblclick center is fullscreen
+    let clickTimer = null;
+    stage.addEventListener('click', (e) => {
+      if (nativeMode) return;                      // the browser bar owns clicks
+      if (e.target.closest('.lvp-bar, .lvp-menu, .lvp-bigplay, .lvp-nativepill, .lvp-skip')) return;
+      if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; return; } // a dblclick is coming
+      clickTimer = setTimeout(() => { clickTimer = null; togglePlay(); }, 220);
+    });
+    stage.addEventListener('dblclick', (e) => {
+      if (nativeMode) return;
+      if (e.target.closest('.lvp-bar, .lvp-menu, .lvp-bigplay, .lvp-nativepill, .lvp-skip')) return;
+      if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
+      const r = stage.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width;
+      if (x < 0.33) { video.currentTime = Math.max(0, video.currentTime - 10); flash('« 10s'); }
+      else if (x > 0.67) { video.currentTime += 10; flash('10s »'); }
+      else toggleFS();
+    });
+    // the visible skip buttons act as one-shot hints on the thirds
+    function flash(txt) {
+      const f = document.createElement('div');
+      f.className = 'lvp-flash';
+      f.textContent = txt;
+      stage.appendChild(f);
+      setTimeout(() => f.remove(), 600);
+    }
+    els.skipb.addEventListener('click', () => { video.currentTime = Math.max(0, video.currentTime - 10); });
+    els.skipf.addEventListener('click', () => { video.currentTime += 10; });
+
+    // ---- volume ----
     els.mute.addEventListener('click', () => { video.muted = !video.muted; });
     els.vol.addEventListener('input', () => { video.volume = +els.vol.value; video.muted = false; });
-    els.loop.addEventListener('click', () => {
-      video.loop = !video.loop;
-      els.loop.classList.toggle('on', video.loop);
-      toast(video.loop ? 'Loop on' : 'Loop off', '↻');
-    });
-    // frame step at 1/30 s (falls back gracefully for other frame rates)
-    els.stepb.addEventListener('click', () => { video.pause(); video.currentTime = Math.max(0, video.currentTime - 1 / 30); });
-    els.stepf.addEventListener('click', () => { video.pause(); video.currentTime += 1 / 30; });
-    // playback speed: click cycles 1 → 1.25 → 1.5 → 2 → 0.75 → 0.5 → 1
-    const RATES = [1, 1.25, 1.5, 2, 0.75, 0.5];
-    els.rate.addEventListener('click', () => {
-      const i = RATES.indexOf(video.playbackRate);
-      video.playbackRate = RATES[(i + 1 + RATES.length) % RATES.length];
-    });
-    els.rate.style.cursor = 'pointer';
-    els.rate.title = 'Playback speed — click to cycle';
-    // PiP (not every browser has it)
-    if (!document.pictureInPictureEnabled || !video.disablePictureInPicture) { els.pip.style.display = 'none'; }
+
+    // ---- fullscreen & PiP ----
+    const toggleFS = () => {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
+      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+      else toast('Fullscreen unavailable', '⛶');
+    };
+    els.fs.addEventListener('click', toggleFS);
+    // PiP: hide the button only when the API is genuinely unavailable
+    const pipOK = 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled && (video.disablePictureInPicture !== true);
+    if (!pipOK) els.pip.style.display = 'none';
     else els.pip.addEventListener('click', async () => {
       try {
         if (document.pictureInPictureElement) await document.exitPictureInPicture();
         else await video.requestPictureInPicture();
       } catch (e) { toast('Picture-in-picture unavailable here', '⧉'); }
     });
-    // fullscreen
-    const toggleFS = () => {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else (wrap.requestFullscreen || video.webkitEnterFullscreen || function () { toast('Fullscreen unavailable', '⛶'); }).call(wrap);
-    };
-    els.fs.addEventListener('click', toggleFS);
-    video.addEventListener('dblclick', toggleFS);
-    // scale popup: preset buttons + a slider
-    els.scale.addEventListener('click', () => {
-      let pop = wrap.querySelector('.lvp-scalepop');
-      if (pop) { pop.remove(); return; }
-      pop = document.createElement('div');
-      pop.className = 'lvp-scalepop';
-      pop.innerHTML =
-        '<div class="lvp-scalepop-title">Video scale</div>' +
-        '<div class="lvp-scalepresets">' +
-          '<button type="button" data-s="50">50%</button>' +
-          '<button type="button" data-s="75">75%</button>' +
-          '<button type="button" data-s="100" class="on">100%</button>' +
-          '<button type="button" data-s="125">125%</button>' +
-          '<button type="button" data-s="150">150%</button>' +
-        '</div>' +
-        '<input type="range" min="25" max="150" step="5" value="' + scale + '" aria-label="Scale percent">';
-      wrap.appendChild(pop);
-      const slider = pop.querySelector('input');
-      slider.addEventListener('input', () => { scale = +slider.value; applyScale(); });
-      pop.querySelectorAll('.lvp-scalepresets button').forEach(b => {
-        b.addEventListener('click', () => {
-          scale = +b.dataset.s; applyScale();
-          pop.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-          slider.value = b.dataset.s;
-        });
-      });
-      setTimeout(() => {
-        const closer = (ev) => {
-          if (!pop.contains(ev.target) && ev.target !== els.scale) { pop.remove(); document.removeEventListener('mousedown', closer, true); }
-        };
-        document.addEventListener('mousedown', closer, true);
-      }, 0);
-    });
-    // native toggle: put the browser's own controls back / take ours off
-    els.native.addEventListener('click', () => {
-      showNative = !showNative;
-      video.controls = showNative;
-      bar.classList.toggle('lvp-hidden', showNative);
-      wrap.classList.toggle('lvp-native', showNative);
-    });
-    // click on the video itself toggles play (except during native mode)
-    video.addEventListener('click', () => { if (!showNative) togglePlay(); });
 
-    // ---- keyboard shortcuts (the player must contain focus) ----
-    wrap.tabIndex = -1;
-    wrap.addEventListener('keydown', (e) => {
-      // don't hijack keys while the user works the volume slider / seek slider
-      if (e.target !== wrap && e.target !== video) return;
+    // ---- settings menu ----
+    let menuOpen = false;
+    function renderMenu() {
+      const rates = [0.5, 0.75, 1, 1.25, 1.5, 2];
+      menu.innerHTML =
+        '<div class="lvp-menu-title">Speed</div>' +
+        '<div class="lvp-menu-row">' + rates.map(r =>
+          '<button type="button" class="lvp-mrate' + (video.playbackRate === r ? ' on' : '') + '" data-r="' + r + '">' + r + '×</button>').join('') + '</div>' +
+        '<div class="lvp-menu-title">Scale' + (stage.dataset.width ? ' (on ' + stage.dataset.width + ' width)' : '') + '</div>' +
+        '<div class="lvp-menu-row lvp-scale-row">' +
+          '<button type="button" class="lvp-mrate lvp-mscale" data-s="-10">−</button>' +
+          '<input type="range" class="lvp-mslider" min="25" max="150" step="5" value="' + scale + '" aria-label="Scale percent">' +
+          '<span class="lvp-mval">' + scale + '%</span>' +
+          '<button type="button" class="lvp-mrate lvp-mscale" data-s="10">+</button>' +
+          '<button type="button" class="lvp-mrate lvp-mscale" data-s="100">Fit</button>' +
+        '</div>' +
+        '<div class="lvp-menu-row">' +
+          '<label class="lvp-mlabel"><input type="checkbox" class="lvp-mloop"' + (video.loop ? ' checked' : '') + '> Loop</label>' +
+          '<label class="lvp-mlabel"><input type="checkbox" class="lvp-mnative"' + (nativeMode ? ' checked' : '') + '> Native controls</label>' +
+        '</div>' +
+        '<div class="lvp-menu-title">Frame step</div>' +
+        '<div class="lvp-menu-row">' +
+          '<button type="button" class="lvp-mrate lvp-mstep" data-d="-1">|◀ prev</button>' +
+          '<button type="button" class="lvp-mrate lvp-mstep" data-d="1">next ▶|</button>' +
+          '<span class="lvp-mhint">also , and . keys</span>' +
+        '</div>';
+      // wire
+      menu.querySelectorAll('.lvp-mrate[data-r]').forEach(b => b.addEventListener('click', () => {
+        video.playbackRate = +b.dataset.r; renderMenu();
+      }));
+      const slider = menu.querySelector('.lvp-mslider');
+      slider.addEventListener('input', () => { scale = +slider.value; applySize(); menu.querySelector('.lvp-mval').textContent = scale + '%'; });
+      menu.querySelectorAll('.lvp-mscale').forEach(b => b.addEventListener('click', () => {
+        scale = b.dataset.s === '100' ? 100 : scale + (+b.dataset.s);
+        applySize(); renderMenu();
+      }));
+      menu.querySelector('.lvp-mloop').addEventListener('change', (e) => { video.loop = e.target.checked; persist(); });
+      menu.querySelector('.lvp-mnative').addEventListener('change', (e) => { setNative(e.target.checked); });
+      menu.querySelectorAll('.lvp-mstep').forEach(b => b.addEventListener('click', () => {
+        video.pause();
+        video.currentTime = Math.max(0, video.currentTime + (+b.dataset.d) / 30);
+      }));
+    }
+    els.settings.addEventListener('click', () => {
+      menuOpen = !menuOpen;
+      renderMenu();
+      menu.hidden = !menuOpen;
+    });
+    // close the menu on outside clicks / Esc
+    document.addEventListener('pointerdown', (e) => {
+      if (menuOpen && !stage.contains(e.target) && e.target !== els.settings) { menuOpen = false; menu.hidden = true; }
+    });
+
+    // ---- native ↔ custom switching (the v1.3.13 bug: one-way, bar hidden) ----
+    function setNative(on) {
+      nativeMode = on;
+      video.controls = on;
+      ui.classList.toggle('lvp-hidden', on);
+      nativePill.hidden = !on;
+      // in native mode the browser owns gestures: no custom clicks
+      stage.classList.toggle('lvp-nativemode', on);
+      if (on) wake();
+    }
+    nativePill.addEventListener('click', () => { setNative(false); menuOpen = false; menu.hidden = true; });
+    if (wantedNative) setNative(true);   // kept for future use — never true now
+
+    // ---- keyboard shortcuts (target = video/stage, keys bubble here) ----
+    stage.tabIndex = 0;
+    stage.setAttribute('role', 'region');
+    stage.setAttribute('aria-label', 'Video player');
+    stage.addEventListener('keydown', (e) => {
+      if (e.target !== stage && e.target !== video) return;
       const k = e.key.toLowerCase();
       let used = true;
       if (e.code === 'Space' || k === 'k') { if (video.paused) video.play().catch(() => {}); else video.pause(); }
@@ -8620,25 +8835,21 @@ const Lumen = (() => {
       else if (e.key === 'ArrowDown') video.volume = Math.max(0, video.volume - .1);
       else if (k === 'm') video.muted = !video.muted;
       else if (k === 'f') toggleFS();
-      else if (k === 'p' && document.pictureInPictureEnabled && video.disablePictureInPicture) {
+      else if (k === 'p' && pipOK) {
         (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {});
       }
-      else if (k === 'r') { els.loop.click(); }
+      else if (k === 'r') { video.loop = !video.loop; persist(); toast(video.loop ? 'Loop on' : 'Loop off', '↻'); }
       else if (e.key === ',') { video.pause(); video.currentTime = Math.max(0, video.currentTime - 1 / 30); }
       else if (e.key === '.') { video.pause(); video.currentTime += 1 / 30; }
-      else if (e.key === '+' || e.key === '=') { scale += 10; applyScale(); }
-      else if (e.key === '-') { scale -= 10; applyScale(); }
+      else if (e.key === '+' || e.key === '=') { scale += 10; applyScaleFromKeys(); }
+      else if (e.key === '-') { scale -= 10; applyScaleFromKeys(); }
       else if (/^[0-9]$/.test(e.key) && isFinite(video.duration)) { video.currentTime = video.duration * (+e.key / 10); }
       else used = false;
       if (used) { e.preventDefault(); e.stopPropagation(); }
     });
-    // focus the wrap when the video is tabbed into, so shortcuts work
-    video.tabIndex = 0;
-    video.addEventListener('focus', () => { /* let focus sit on the video; keys bubble to wrap */ });
-
-    setPlayIcon();
-    els.mute.textContent = (video.muted || video.volume === 0) ? '🔇' : '🔊';
+    function applyScaleFromKeys() { applySize(); flash(scale + '%'); }
   }
+
 
   // -------- Swagger / OpenAPI renderer --------
   // Credentials are stored per-spec in memory only — never persisted to localStorage.
@@ -13546,6 +13757,19 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       { keys: [MOD, 'K'], label: 'Link to a page (inside the editor)' },
       { keys: ['H'], label: 'Version history' },
     ] },
+    { title: 'Video player (focus the video first)', rows: [
+      { keys: ['Space', 'K'], label: 'Play / pause' },
+      { keys: ['J', 'L'], label: 'Back / forward 10 s' },
+      { keys: ['←', '→'], label: 'Back / forward 5 s' },
+      { keys: [',', '.'], label: 'Previous / next frame (paused)' },
+      { keys: ['↑', '↓'], label: 'Volume up / down' },
+      { keys: ['M'], label: 'Mute' },
+      { keys: ['F'], label: 'Fullscreen (also double-click the middle)' },
+      { keys: ['P'], label: 'Picture-in-picture' },
+      { keys: ['R'], label: 'Loop on / off' },
+      { keys: ['+', '−'], label: 'Scale up / down (25–150%)' },
+      { keys: ['0–9'], label: 'Jump to 0–90% of the video' },
+    ] },
     { title: 'General', rows: [
       { keys: [MOD, 'S'], label: 'Save a copy of the whole file (outside the editor)' },
       { keys: ['Esc'], label: 'Close the top dialog, menu or panel' },
@@ -13976,7 +14200,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.13', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.14', author: '', icon: '✦' };
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -14335,7 +14559,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
   {
     "id": "cover",
     "title": "Lumen",
-    "subtitle": "A single-file static documentation engine · v1.3.13",
+    "subtitle": "A single-file static documentation engine · v1.3.14",
     "section": "Start",
     "icon": "✦",
     "tags": [
@@ -14367,7 +14591,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
       "changelog"
     ],
     "dir": "ltr",
-    "content": "# What's New\n\n## v1.3.13 — Reorder the table of contents, a real video player\n\n- **The table of contents can be reordered by drag-and-drop.** Grab any page in the sidebar and drop it where you want it — between two pages in a section or at a place in another section; the drop line shows exactly where the page will land. The grid view (G) supports the same drag-and-drop on its cards, and keyboard users can focus an item and press **Alt+↑ / Alt+↓** to move it. The new order is saved immediately, and page numbering (Page 03 of 20), next/previous navigation and search results all follow the new order automatically.\n- **A custom video player replaces the bare `<video controls>` tag.** Its control bar offers play/pause, «10 / 10» skips, a seek bar with a buffered-range preview and a draggable knob, volume with mute, playback speed (0.5× to 2×, click the rate to cycle), loop, one-frame stepping when paused (|◀ / ▶|), picture-in-picture and fullscreen (button or double-click). Keyboard shortcuts on the focused player: Space/K play-pause, J/L ±10s, ←/→ ±5s, ,/. frame step, ↑/↓ volume, M mute, F fullscreen, P picture-in-picture, R loop, 0–9 jump to 0–90%. If the browser's own controls are preferred — for casting or native AirPlay — the ⚙ button puts them back for that video.\n- **Video scale, for the goods.** Every player has a scale control (the ⺢ button): presets 50–150% or a fine slider in 5% steps, so a wide video can fill the column and a small one can be blown up without the browser fitting it away. Scale also changes with **+ / −** while the player is focused, and the chosen scale, speed, volume and mute persist per video — a re-opened page restores them.\n- **Verified** with a new suite: drag-and-drop reorders pages in the sidebar and the grid (state, persistence, numbering, next/previous links), the player builds around videos with working play/pause/seek/speed/loop/volume, scale changes apply and persist, and the native-controls toggle behaves; all earlier suites re-run green.\n\n## v1.3.12 — Shortcuts on any keyboard, full emoji picker, real dictionary\n\n- **Every shortcut now works on a Persian keyboard.** Shortcuts used to match the typed character, and on a Persian (or Arabic, Russian, any non-Latin) layout the E key types ن not e — so E for edit, G for grid, Ctrl+S for save and the rest silently did nothing. Shortcuts now match the PHYSICAL key, which never changes with the layout: press the same physical keys and the same shortcuts fire, whatever the layout, on every keyboard in the world.\n- **The emoji picker is complete: 3,773 emoji — the full Unicode 15.1 keyboard set**, the same collection an iPhone shows, in the same CLDR order, split into nine categories with tabs (Smileys, People, Animals & Nature, Food, Travel, Activities, Objects, Symbols, Flags). The old picker had 137 hand-picked emoji and missed thousands — no food beyond a slice of pizza, no flags at all, no skin tones, and even a stray Chinese word posing as an emoji. Search is real too: every emoji carries its official CLDR keywords, so \u201crocket\u201d, \u201cgrinning\u201d or \u201cunicorn\u201d finds what you mean. The glyphs themselves render from your platform font — on macOS and iOS you see Apple's own designs.\n- **The autocomplete dictionary is ~40× bigger: 9,865 words.** The suggestion list used a hand-written list of about 250 words, so most ordinary words simply never completed. It now uses the 9,865 most frequent English words, still merged with the words of your own document (which outrank the generic ones), still with the same Tab/Esc interaction and the same instant timing.\n- **All three verified together**: hotkeys fired with simulated Persian-layout events (Persian e.key, Latin e.code) for page navigation, theme, editor and Ctrl+S; the picker showed all 3,773 emoji, every category tab, and search hits for keyword queries; the dictionary completed words the old list never knew. Earlier suites re-run green.\n\n## v1.3.11 — Uploaded files manager, tidier settings\n\n- **A manager for every uploaded file.** Images, audio, video, PDFs and embedded HTML files used to disappear into the store with no list, no size and no way to delete one. Settings → Data → *Manage uploaded files* (or the ⋯ More menu, or ⌘K → “Uploaded files”) opens it: every file in one list with its name, a thumbnail for images, the pages that use it, and a Delete button per row.\n- **Every file shows two sizes: normal and zipped.** The normal size is the exact number of bytes uploaded — the old storage line counted base64 characters, which overstates a file by a third. The zipped size is the same bytes run through the browser's own gzip compressor: what the file costs inside a compressed export or on a server that serves gzip. A 300 KB screenshot shows as 300 KB raw · 90 KB zipped, so the number you see is the number you pay.\n- **The storage line at the top adds it all up.** Total media raw and gzipped, pages and settings in localStorage, snapshot bytes, and — where the browser reports it — how much of the browser's storage quota this documentation is using. One glance answers “is anything bloated here?”.\n- **Clean-up is one click.** *Clean unused* deletes every file no page references, with the byte count in the confirmation; unused files are sorted to the top and drawn with a dashed border so they stand out. Deleting a file that pages still use asks first and names them.\n- **Search and sort the list.** Search by file name or by the pages using the files; sort unused-first, largest-first, or by name. The count line above shows files · bytes · unused.\n- **Settings is cleaned up.** The Data section was one overflowing row of unrelated buttons; it is now four rows with one job each — Storage overview, Uploaded files, Backups & snapshots, Reset — and the two editor toggles (compress on upload, auto-pattern) moved to Appearance under an Editor row. Every control kept its behavior; only the arrangement changed.\n- **Verified** with 77 checks: exact raw and zipped sizes against Python's own gzip and base64 decode, the used/unused state, page links, delete and clean-up flows, the storage line, search and sort, settings structure and behavior, and all earlier suites re-run.\n\n## v1.3.10 — Instant suggestions, Auto direction by default\n\n- **The suggestion list appears with the keystroke.** It used to wait 350 ms after the last key and then read the whole page again, so a word took a third of a second to show on every page. The list is now refreshed on every key and the words of the page are counted once and reused. Measured on the same machine: key to list takes 2 ms on a 5 KB page, 5 ms on 50 KB and 11 ms on 200 KB (before: 354, 369 and 432 ms). Word suggestions complete Latin words; Persian words are not completed.\n- **Persian text sits on the right while you edit an existing page.** A page saved under the old default kept the direction LTR with it, and the editor preview obeyed that stored value: `## تست` or `> فارسی` typed into an existing page stayed on the left, while the same lines in a new page went to the right. The preview now follows the text being edited, block by block.\n- **Auto (per block) is the default direction.** Every paragraph, heading, quote, list, table, callout, data table and card aligns by its own text — Persian and Arabic on the right, other scripts on the left, code always left-to-right. A profile written by an earlier version is switched to Auto the first time it opens, with one exception: RTL was never a default, so a profile set to RTL keeps it. LTR was the old default and cannot be told apart from a deliberate choice — pick LTR once in Settings and it stays.\n- **Pages saved earlier read per block too.** The direction stored with a page is the one it was saved with, not a decision about that page. In Auto it is no longer read, so old pages are aligned by their text without being opened and saved again; in the LTR and RTL modes it still counts.\n- **Callouts and data tables join in.** A callout opens with a title Lumen writes itself (\"Tip\", \"Warning\") and a data table with its search bar. Those English words used to decide the direction of the block, and a Persian callout stayed on the left. The author's text decides now.\n- **The open page follows a change of direction at once.** It used to keep the direction it was rendered with until another page was opened, and the status bar kept naming the old one.\n- **Smaller fixes.** The status bar (words, reading time, direction) updates after saving an existing page. A word no longer appears twice in the suggestion list, and a two-letter stem gets its completions only (\"an\" offers \"and\", not \"can\"). The square corners of a quote sit on the side of its bar, also for a Persian quote in Auto mode.\n- **Verified** with 81 checks: the report on a profile saved by v1.3.9 (Persian lines on the right while editing, and on the page itself), every kind of block on an all-Persian page, the one-time switch of old profiles, the content and the placement of the suggestion list, and its timing on pages of 5 KB, 50 KB and 200 KB.\n\n## v1.3.9 — Saving pushes to GitHub\n\n- **Ctrl+S is now a publish.** Save a page in the editor and, when the GitHub publish settings are configured, Lumen pushes the new content to the repository and refreshes the github.io site in the same breath — the local browser copy and the published one never drift apart. Closing Settings does the same push, so editing the configuration is saved-and-published in one step.\n- **Identical saves do not spam the repository.** Before uploading, the push compares the page signatures of local and remote content: matching signatures produce no empty GitHub commit, so re-saving without edits leaves the history alone.\n- **A failed push never costs the work.** The local save happens first; if GitHub is unreachable or rejects the request, the page is still saved in the browser, a toast names the problem and the next save tries again.\n- **First push from a keyboard person.** The push path also creates the repository when it does not exist yet, so the very first publish may as well happen from a Ctrl+S after pasting the token.\n- The publish flow is exercised end to end against a simulated GitHub API; the request formats follow GitHub's REST documentation.\n\n## v1.3.7 — PDF embeds fixed for real browsers\n\nThe v1.3.6 PDF viewer looked right in structure but still failed in real browsers — this release fixes the actual causes.\n\n- **Binary-safe PDF bytes.** The viewer decoded the stored file as text and re-encoded it as UTF-8, so every byte above 0x80 (most of a real PDF) was corrupted into two bytes — the browser's PDF viewer received a broken file and showed a blank frame. The decode now goes to raw bytes, and the frame receives the exact file you dropped.\n- **A fallback for webviews without a PDF plugin.** In embedded preview panes (no PDF plugin at all) the frame used to sit empty and white. Now, if nothing renders inside the frame after a moment, it is replaced by a small card with the file name and ↗ Open / ⬇ Save actions — which always work.\n- **Tolerant :::pdf parsing.** A one-line `:::pdf file://ID :::` form and a closer line with trailing text both render the viewer now (only the strict three-line form worked before, which is why a hand-typed block could appear as raw text).\n- **Dropping a PDF on the page** (not in the editor) no longer says *No .md files found* — it explains to drop media files into the editor (E) instead.\n\n## v1.3.6 — Clean autocomplete, PDF embeds that render\n\nTwo fixes from user feedback.\n\n- **Autocomplete is clean now.** Type 'th' and the list offers exactly 'the, than, that' — ranked by how often the word appears (in your document and the built-in list), with shorter words first. The odd suggestions and the 'complete / did you mean' labels are gone; the rows are one plain color, and the ⇥ Tab title sits above the box as before.\n- **Dropped PDFs actually render.** Dropping a PDF now writes a :::pdf block that renders a real viewer: the file name, ↗ Open and ⬇ Save buttons, and the PDF itself in a scrollable frame. The old markup (the single dead line with the <embed> tag) is healed into the same viewer, and a missing file shows a friendly note instead of a broken embed.\n\n## v1.3.5 — Suggestion box tuning, curl bar + proxy fallback\n\nThree refinements from user feedback on the v1.3.4 suggestions.\n\n- **One ⇥ Tab title above the suggestion box.** The rows inside are plain text now — no key chips repeated on every row and no color change on the highlighted row.\n- **Tab cycles the rows.** The first Tab inserts the first suggestion; pressing Tab again swaps it for the second, then the third, then back — like autocomplete everywhere else. Esc (or clicking away) closes the box and keeps whatever was inserted.\n- **Curl blocks got a clean action bar.** ▶ Run and ⎘ Copy sit in a small bar above the command, and the Run button looks like a real button again. When a server blocks the browser request with no CORS, the request is retried through a public proxy and the response is shown with a *via proxy* note, instead of failing with a dead-end error.\n\n## v1.3.4 — RTL preview, suggestion list\n\nTwo upgrades from user feedback on the v1.3.3 suggestions.\n\n- **The preview is now right-to-left while you edit a Persian page.** The preview pane follows the direction of the page and its text, so what you see while writing is what the saved page renders — including the math, which stays a correct LTR island inside the RTL paragraph.\n- **Suggestions are a real list now, and every row starts with a ⇥ Tab chip.** One row for the pattern (Date/Time/curl as before), and when there is no pattern: word suggestions — a completion of what you are typing and a spelling fix (did you mean), drawn from a built-in dictionary plus the words of your own document. Move with ↑ and ↓, accept the highlighted row with Tab, dismiss with Esc, or click a row with the mouse.\n\n## v1.3.3 — Suggestions, minimal curl, RTL math fix\n\nThree corrections to v1.3.2, straight from user feedback.\n\n- **Auto-pattern is now a suggestion, not a rewrite.** Nothing changes your text on its own anymore. Type 12/1/01 and a small ghost hint appears at the caret: press **Tab** to accept it once (Date(12/1/01) is written), press **Esc** or keep typing to dismiss it. A wrapper you delete stays deleted — it only comes back if you accept the hint again. Works for times and for a line that starts with curl. The Settings toggle turns hints off entirely.\n- **Curl blocks are minimal now.** A curl block shows the command itself, one ▶ button, and after you run it one status line (200 · 640 ms · 0.7 KB) and the body. No converted-code dump, no header table, no explanatory paragraphs.\n- **Fixed: math scrambled inside Persian text.** Inline formulas render as a single LTR island inside the RTL paragraph, so E = mc² keeps its order — not mc2 E=. Applies to both the immediate and the lazy KaTeX render paths.\n\n## v1.3.2 — Auto-pattern, executable curl, direction Auto, encrypted-export fix\n\nFour changes from user feedback, plus a real bug fix in the encrypted export.\n\n- **Patterns are written into the text itself.** Type `12/1/01` in the editor and it becomes `Date(12/1/01)` in the source; `13:00` becomes `Time(13:00)`. The chip only exists because the wrapper is in the text — delete it and it renders plain. A new setting, *Auto-pattern while typing*, turns this off entirely, and it also fences a `curl` line into a runnable block.\n- **```curl blocks execute.** A curl command is converted to fetch code, shown next to a **Run** button that sends the request from your browser and prints status, headers, body and timing. CORS failures are explained as-is. Verified live against httpbin.org.\n- **Direction: Auto.** A third direction option where the interface stays LTR and every paragraph decides its own alignment — Persian/Arabic blocks render RTL, everything else LTR. Pages re-saved in Auto mode drop their old LTR/RTL pin.\n- **Fixed: the encrypted HTML export rejected the right password.** The gate page double-stringified its payload, so every password failed. Verified round-trip: export with a password, unlock with the same password.\n\n## v1.3.1 — Times in text, encrypted HTML-only, emoji picker, tour typing, image paste\n\nFive refinements shipped from user feedback.\n\n- **Times are recognised too — and both dates and times now look like badges.** `13:00`, `01:00AM`, `9 a.m.`, `12 noon`, `14:30:05` and every date format render as framed chips — `Time(13:00)` with a clock icon, `Date(12/10/26)` with a calendar icon — so you can see at a glance what was recognised. Click one for details; a time chip shows 24-hour, 12-hour and minutes-since-midnight forms.\n- **Encryption is HTML-only.** The encrypted export is the same single HTML file, fully encrypted with AES-GCM + PBKDF2; the only unencrypted part is the small gate that asks for the password, decrypts the rest and renders it. There is no separate JSON format — one file, one password.\n- **Paste images straight into the editor.** Copy a screenshot anywhere and press Ctrl+V in the editor: it is stored, compressed if large, and inserted as markdown at the cursor.\n- **A built-in emoji picker** on every icon field (page editor, new document, settings). Click 🙂 and search by word — “lock”, “book”, “chart” — instead of hunting for an emoji elsewhere.\n- **Tour walkthroughs are typeable.** The step counter is now an input: type a step number and press Enter to jump there (arrows and dots still work); `:::tour` also accepts a JSON body with a steps array.\n\n## v1.3.0 — Smart dates, data tables, formula box, encryption\n\nFour big features and one bug fix.\n\n- **The E key now edits the current page.** It used to always open a blank new page — a bug. Press [kbd:E] to edit what you are reading, [kbd:N] to start a new page.\n- **Dates in text are live.** Write 12/10/2026, 2026-12-09, 10 Dec 2026 or December 25, 2026 and Lumen recognises them — click one for the full value in every format, with the relative distance (today, in 3 days) and, for ambiguous ones like 12/10/2026, a one-click flip between D/M/Y and M/D/Y readings. Pick your default in Settings → Date format.\n- **Data tables.** A ```datatable code block with CSV becomes an interactive table: click headers to sort, type to filter rows, show/hide columns, read per-column stats (sum, average, min–max), see data bars on numeric cells, copy or download the result as CSV. Cells support Excel-style formulas — =C2*25, =SUM(C), =AVG(D), MIN/MAX/COUNT/STDEV — computed in the browser.\n- **A math formula box.** Press [kbd:Ctrl+M] inside the editor for a dialog with a live KaTeX preview, a symbol palette (fractions, integrals, matrices) and Insert-into-page.\n- **Password-protected exports.** Export → Encrypted HTML produces a single file encrypted with AES-GCM + PBKDF2 (310,000 iterations) that opens with a password prompt in any browser, no tools. The JSON backup can be encrypted the same way and re-imported with the password.\n\n## v1.2.1 — Polish pass\n\nA round of fixes for the rough edges on every screen. There is nothing new to learn — things simply work the way they look like they should.\n\n- **Shortcuts cannot fire behind a dialog.** Single-key shortcuts are paused while a dialog, a menu or the editor is open, and while you type in any field. [kbd:Esc] now closes only the top layer (a menu first, then the dialog under it, then the editor) instead of wiping everything that is open.\n- **A real shortcut list on [kbd:?].** The `?` key opens a keyboard-shortcuts dialog; the command palette keeps [kbd:⌘K].\n- **Unsaved changes are never lost silently.** As soon as you edit a page the editor shows a dot and the words *Unsaved changes*. It asks before you close it, switch to another page or leave the file, and [kbd:Ctrl+S] saves as before.\n- **Delete, restore and reset ask inside the app.** The browser's own confirmation box is blocked in embedded previews and iframes, which used to make *Delete page* do nothing. Every confirmation is now an in-app dialog that starts on **Cancel**, so pressing Enter never confirms a destructive action by accident.\n- **A tidier top bar.** The buttons are grouped (save and edit, navigate, share), the duplicate `</>` export button is gone, and on narrower screens the actions that no longer fit move into a **⋯ More** menu.\n- **Phones.** The sidebar is a drawer with a dimmed backdrop, the top bar has a search button, the editor switches between **Write** and **Preview** instead of stacking two tiny panes, and the formatting toolbar can be hidden to give the text more room.\n- **Search and outline.** The search dropdown lines up under the field (and under the whole top bar on phones) with a header that shows the number of results and a close button. Outline cards, images, tour dots and export options all work from the keyboard.\n- **Reading progress on every page.** The status bar shows how far you are even on pages without headings, and *Last visited* refers to your previous visit instead of always saying *just now*.\n- **Readable colours.** Muted text, accent-coloured text, status colours and the smallest labels meet a 4.5:1 contrast ratio on all five themes, and a custom accent colour automatically gets a readable text variant.\n- **Links that behave like links.** Sidebar entries, the on-page outline, heading anchors and the previous / next buttons are real links with visible focus states; wide tables scroll inside their own box instead of stretching the page.\n\n## v1.2 — Live HTML embeds & real saving\n\n- **Drop an `.html` file → get a live page, not code.** Dropping or uploading an HTML file into the editor now embeds it as a *running, sandboxed page* — with **↗ Open** (new tab) and **⬇ Save** buttons right above it. The page source stays one short `:::embed file://…` block, and exports carry the file inside them, so the embed keeps working in shared copies.\n- **Ctrl+S now actually saves.** Outside the editor, [kbd:Ctrl+S] — or the new 💾 top-bar button — downloads a fresh standalone copy of the whole documentation: engine, pages, media, everything. This works even where the browser's own \"save page\" fails (blob previews, iframes, embedded web-views), and it works **inside exported files too**, so readers can save their own copy with one click.\n- **Moving documentation = moving one file.** Every export is a complete, self-contained Lumen file. Email it, put it on a USB stick, host it on any static server — double-click and it runs.\n\n:::tip\nThe 💾 button stays visible in viewer mode. Hand an exported file to your readers: they can save their own copy even if they never touch a keyboard shortcut.\n:::\n\n## v1.1 — \"Make it just work\"\n\nv1.1 is the \"make it just work\" release: every bug from the v1.0 notes is fixed, the biggest wishes are built, and the file is now assembled from clean source parts.\n\n## Fixed\n\n- **Uploads no longer blow up storage.** Media files now live in IndexedDB (hundreds of MB) instead of localStorage (~5MB), and big images are automatically downscaled on upload. Old documents migrate automatically.\n- **⌘K arrow keys keep the selection in sight.** The palette (and search) now scroll the highlighted item into view instead of letting it leave the screen.\n- **Overlays have visible close buttons.** The command palette, search dropdown, and image zoom all show a ✕ now — no more hunting for the shortcut.\n- **Mermaid diagrams follow your theme** (light themes get light diagrams).\n- A stack of small ones: duplicate heading anchors, TOC listener leak, density toggle not resetting, `\"` in titles breaking attributes, imports leaving you on a stale page, exports corrupted by literal `<\/script>` in content.\n\n## New\n\n:::card-grid\n:::card 🔒 Viewer mode\nPress [kbd:V] to hide every editing control — perfect for handing the file to readers. They keep themes, search, and export; the editor disappears.\n:::\n:::card ⏱ Version history\nSnapshots are taken automatically before every destructive action (delete, import, reset, remote update). Press [kbd:H] to browse and restore.\n:::\n:::card ⬇ Update & Sync\nPoint Lumen at a GitHub repo (Settings → Update & Sync) and pull updated documentation straight into the browser — with an optional token for private repos.\n:::\n:::card ⬡ Flowcharts\nFour shapes, four directions, auto-organized. See [Custom Extensions](page://custom-extensions).\n:::\n:::card 📷 Walkthroughs\nClickable screenshot tours — show an app in work using only images.\n:::\n:::card 🌐 Offline mode\nCDN libraries are cached on first visit; after that the file works with no network at all. The status bar shows Online/Offline.\n:::\n:::\n\nAlso new: **accent color + custom CSS** in Settings, an optional **AI assist** (bring your own OpenAI-compatible endpoint — improve, fix, summarize, translate to/from Persian), **Alt+←** to go back, and new pages land in your face after saving instead of hiding in the sidebar.\n\n## For developers\n\nThe single file is now *built* from `src/` parts — styles, body, engine, and content live in separate files and `./build.sh` glues them together. Fork-friendly, diff-friendly, still one file to ship.\n\n```bash\ngit clone https://github.com/mehmannavaz/LumenDocumentation\ncd LumenDocumentation\n./build.sh          # produces Lumen_documentation.html\n```\n\n:::tip\nEverything is still one HTML file. `build.sh` just makes editing it humane.\n:::\n"
+    "content": "# What's New\n\n## v1.3.14 — Video size on the tag, the player rebuilt as an overlay\n\n- **Set the size right on the video tag.** `<video controls src=\"file://fuba98l55\" width=\"480\">` now pins the player to 480 px; `width=\"75%\"` takes three quarters of the column, and `height` works too. The scale control multiplies on top (480 px at 150% shows 720 px), and anything wider than the column scrolls sideways inside the player instead of being clipped.\n- **The player was rebuilt from scratch as an overlay.** The old bar sat under the video like a form, with eleven cramped buttons; the new surface floats over the video like every player you use daily: it fades out after a couple of seconds of stillness and returns on any movement, a big center play button replaces hunting for the small one, the seek bar grows on hover with a time tooltip at the pointer, volume expands from the speaker icon, and the «10 / 10» buttons sit on the thirds where double-clicking also skips.\n- **Settings is a real menu now, and it works.** The old ⚙ button just hid the control bar with no way back. The ⚙ now opens one menu with the speed row (0.5×–2×), the scale slider with a Fit button, loop, native-controls and the frame-step buttons — and native mode keeps a small “Lumen controls” pill on the video so one click brings the custom controls back. The video shortcuts list also joined the ? shortcuts dialog.\n- **Verified** with a new suite: size attributes (px and %) shape the stage, scale multiplies and clamps 25–150%, the overlay builds and hides, the menu opens/closes and each control works, native mode switches both ways, double-click thirds skip, and every keyboard shortcut fires; the v1.3.13 checks were re-pointed at the new structure and all earlier suites re-run green.\n\n## v1.3.13 — Reorder the table of contents, a real video player\n\n- **The table of contents can be reordered by drag-and-drop.** Grab any page in the sidebar and drop it where you want it — between two pages in a section or at a place in another section; the drop line shows exactly where the page will land. The grid view (G) supports the same drag-and-drop on its cards, and keyboard users can focus an item and press **Alt+↑ / Alt+↓** to move it. The new order is saved immediately, and page numbering (Page 03 of 20), next/previous navigation and search results all follow the new order automatically.\n- **A custom video player replaces the bare `<video controls>` tag.** Its control bar offers play/pause, «10 / 10» skips, a seek bar with a buffered-range preview and a draggable knob, volume with mute, playback speed (0.5× to 2×, click the rate to cycle), loop, one-frame stepping when paused (|◀ / ▶|), picture-in-picture and fullscreen (button or double-click). Keyboard shortcuts on the focused player: Space/K play-pause, J/L ±10s, ←/→ ±5s, ,/. frame step, ↑/↓ volume, M mute, F fullscreen, P picture-in-picture, R loop, 0–9 jump to 0–90%. If the browser's own controls are preferred — for casting or native AirPlay — the ⚙ button puts them back for that video.\n- **Video scale, for the goods.** Every player has a scale control (the ⺢ button): presets 50–150% or a fine slider in 5% steps, so a wide video can fill the column and a small one can be blown up without the browser fitting it away. Scale also changes with **+ / −** while the player is focused, and the chosen scale, speed, volume and mute persist per video — a re-opened page restores them.\n- **Verified** with a new suite: drag-and-drop reorders pages in the sidebar and the grid (state, persistence, numbering, next/previous links), the player builds around videos with working play/pause/seek/speed/loop/volume, scale changes apply and persist, and the native-controls toggle behaves; all earlier suites re-run green.\n\n## v1.3.12 — Shortcuts on any keyboard, full emoji picker, real dictionary\n\n- **Every shortcut now works on a Persian keyboard.** Shortcuts used to match the typed character, and on a Persian (or Arabic, Russian, any non-Latin) layout the E key types ن not e — so E for edit, G for grid, Ctrl+S for save and the rest silently did nothing. Shortcuts now match the PHYSICAL key, which never changes with the layout: press the same physical keys and the same shortcuts fire, whatever the layout, on every keyboard in the world.\n- **The emoji picker is complete: 3,773 emoji — the full Unicode 15.1 keyboard set**, the same collection an iPhone shows, in the same CLDR order, split into nine categories with tabs (Smileys, People, Animals & Nature, Food, Travel, Activities, Objects, Symbols, Flags). The old picker had 137 hand-picked emoji and missed thousands — no food beyond a slice of pizza, no flags at all, no skin tones, and even a stray Chinese word posing as an emoji. Search is real too: every emoji carries its official CLDR keywords, so \u201crocket\u201d, \u201cgrinning\u201d or \u201cunicorn\u201d finds what you mean. The glyphs themselves render from your platform font — on macOS and iOS you see Apple's own designs.\n- **The autocomplete dictionary is ~40× bigger: 9,865 words.** The suggestion list used a hand-written list of about 250 words, so most ordinary words simply never completed. It now uses the 9,865 most frequent English words, still merged with the words of your own document (which outrank the generic ones), still with the same Tab/Esc interaction and the same instant timing.\n- **All three verified together**: hotkeys fired with simulated Persian-layout events (Persian e.key, Latin e.code) for page navigation, theme, editor and Ctrl+S; the picker showed all 3,773 emoji, every category tab, and search hits for keyword queries; the dictionary completed words the old list never knew. Earlier suites re-run green.\n\n## v1.3.11 — Uploaded files manager, tidier settings\n\n- **A manager for every uploaded file.** Images, audio, video, PDFs and embedded HTML files used to disappear into the store with no list, no size and no way to delete one. Settings → Data → *Manage uploaded files* (or the ⋯ More menu, or ⌘K → “Uploaded files”) opens it: every file in one list with its name, a thumbnail for images, the pages that use it, and a Delete button per row.\n- **Every file shows two sizes: normal and zipped.** The normal size is the exact number of bytes uploaded — the old storage line counted base64 characters, which overstates a file by a third. The zipped size is the same bytes run through the browser's own gzip compressor: what the file costs inside a compressed export or on a server that serves gzip. A 300 KB screenshot shows as 300 KB raw · 90 KB zipped, so the number you see is the number you pay.\n- **The storage line at the top adds it all up.** Total media raw and gzipped, pages and settings in localStorage, snapshot bytes, and — where the browser reports it — how much of the browser's storage quota this documentation is using. One glance answers “is anything bloated here?”.\n- **Clean-up is one click.** *Clean unused* deletes every file no page references, with the byte count in the confirmation; unused files are sorted to the top and drawn with a dashed border so they stand out. Deleting a file that pages still use asks first and names them.\n- **Search and sort the list.** Search by file name or by the pages using the files; sort unused-first, largest-first, or by name. The count line above shows files · bytes · unused.\n- **Settings is cleaned up.** The Data section was one overflowing row of unrelated buttons; it is now four rows with one job each — Storage overview, Uploaded files, Backups & snapshots, Reset — and the two editor toggles (compress on upload, auto-pattern) moved to Appearance under an Editor row. Every control kept its behavior; only the arrangement changed.\n- **Verified** with 77 checks: exact raw and zipped sizes against Python's own gzip and base64 decode, the used/unused state, page links, delete and clean-up flows, the storage line, search and sort, settings structure and behavior, and all earlier suites re-run.\n\n## v1.3.10 — Instant suggestions, Auto direction by default\n\n- **The suggestion list appears with the keystroke.** It used to wait 350 ms after the last key and then read the whole page again, so a word took a third of a second to show on every page. The list is now refreshed on every key and the words of the page are counted once and reused. Measured on the same machine: key to list takes 2 ms on a 5 KB page, 5 ms on 50 KB and 11 ms on 200 KB (before: 354, 369 and 432 ms). Word suggestions complete Latin words; Persian words are not completed.\n- **Persian text sits on the right while you edit an existing page.** A page saved under the old default kept the direction LTR with it, and the editor preview obeyed that stored value: `## تست` or `> فارسی` typed into an existing page stayed on the left, while the same lines in a new page went to the right. The preview now follows the text being edited, block by block.\n- **Auto (per block) is the default direction.** Every paragraph, heading, quote, list, table, callout, data table and card aligns by its own text — Persian and Arabic on the right, other scripts on the left, code always left-to-right. A profile written by an earlier version is switched to Auto the first time it opens, with one exception: RTL was never a default, so a profile set to RTL keeps it. LTR was the old default and cannot be told apart from a deliberate choice — pick LTR once in Settings and it stays.\n- **Pages saved earlier read per block too.** The direction stored with a page is the one it was saved with, not a decision about that page. In Auto it is no longer read, so old pages are aligned by their text without being opened and saved again; in the LTR and RTL modes it still counts.\n- **Callouts and data tables join in.** A callout opens with a title Lumen writes itself (\"Tip\", \"Warning\") and a data table with its search bar. Those English words used to decide the direction of the block, and a Persian callout stayed on the left. The author's text decides now.\n- **The open page follows a change of direction at once.** It used to keep the direction it was rendered with until another page was opened, and the status bar kept naming the old one.\n- **Smaller fixes.** The status bar (words, reading time, direction) updates after saving an existing page. A word no longer appears twice in the suggestion list, and a two-letter stem gets its completions only (\"an\" offers \"and\", not \"can\"). The square corners of a quote sit on the side of its bar, also for a Persian quote in Auto mode.\n- **Verified** with 81 checks: the report on a profile saved by v1.3.9 (Persian lines on the right while editing, and on the page itself), every kind of block on an all-Persian page, the one-time switch of old profiles, the content and the placement of the suggestion list, and its timing on pages of 5 KB, 50 KB and 200 KB.\n\n## v1.3.9 — Saving pushes to GitHub\n\n- **Ctrl+S is now a publish.** Save a page in the editor and, when the GitHub publish settings are configured, Lumen pushes the new content to the repository and refreshes the github.io site in the same breath — the local browser copy and the published one never drift apart. Closing Settings does the same push, so editing the configuration is saved-and-published in one step.\n- **Identical saves do not spam the repository.** Before uploading, the push compares the page signatures of local and remote content: matching signatures produce no empty GitHub commit, so re-saving without edits leaves the history alone.\n- **A failed push never costs the work.** The local save happens first; if GitHub is unreachable or rejects the request, the page is still saved in the browser, a toast names the problem and the next save tries again.\n- **First push from a keyboard person.** The push path also creates the repository when it does not exist yet, so the very first publish may as well happen from a Ctrl+S after pasting the token.\n- The publish flow is exercised end to end against a simulated GitHub API; the request formats follow GitHub's REST documentation.\n\n## v1.3.7 — PDF embeds fixed for real browsers\n\nThe v1.3.6 PDF viewer looked right in structure but still failed in real browsers — this release fixes the actual causes.\n\n- **Binary-safe PDF bytes.** The viewer decoded the stored file as text and re-encoded it as UTF-8, so every byte above 0x80 (most of a real PDF) was corrupted into two bytes — the browser's PDF viewer received a broken file and showed a blank frame. The decode now goes to raw bytes, and the frame receives the exact file you dropped.\n- **A fallback for webviews without a PDF plugin.** In embedded preview panes (no PDF plugin at all) the frame used to sit empty and white. Now, if nothing renders inside the frame after a moment, it is replaced by a small card with the file name and ↗ Open / ⬇ Save actions — which always work.\n- **Tolerant :::pdf parsing.** A one-line `:::pdf file://ID :::` form and a closer line with trailing text both render the viewer now (only the strict three-line form worked before, which is why a hand-typed block could appear as raw text).\n- **Dropping a PDF on the page** (not in the editor) no longer says *No .md files found* — it explains to drop media files into the editor (E) instead.\n\n## v1.3.6 — Clean autocomplete, PDF embeds that render\n\nTwo fixes from user feedback.\n\n- **Autocomplete is clean now.** Type 'th' and the list offers exactly 'the, than, that' — ranked by how often the word appears (in your document and the built-in list), with shorter words first. The odd suggestions and the 'complete / did you mean' labels are gone; the rows are one plain color, and the ⇥ Tab title sits above the box as before.\n- **Dropped PDFs actually render.** Dropping a PDF now writes a :::pdf block that renders a real viewer: the file name, ↗ Open and ⬇ Save buttons, and the PDF itself in a scrollable frame. The old markup (the single dead line with the <embed> tag) is healed into the same viewer, and a missing file shows a friendly note instead of a broken embed.\n\n## v1.3.5 — Suggestion box tuning, curl bar + proxy fallback\n\nThree refinements from user feedback on the v1.3.4 suggestions.\n\n- **One ⇥ Tab title above the suggestion box.** The rows inside are plain text now — no key chips repeated on every row and no color change on the highlighted row.\n- **Tab cycles the rows.** The first Tab inserts the first suggestion; pressing Tab again swaps it for the second, then the third, then back — like autocomplete everywhere else. Esc (or clicking away) closes the box and keeps whatever was inserted.\n- **Curl blocks got a clean action bar.** ▶ Run and ⎘ Copy sit in a small bar above the command, and the Run button looks like a real button again. When a server blocks the browser request with no CORS, the request is retried through a public proxy and the response is shown with a *via proxy* note, instead of failing with a dead-end error.\n\n## v1.3.4 — RTL preview, suggestion list\n\nTwo upgrades from user feedback on the v1.3.3 suggestions.\n\n- **The preview is now right-to-left while you edit a Persian page.** The preview pane follows the direction of the page and its text, so what you see while writing is what the saved page renders — including the math, which stays a correct LTR island inside the RTL paragraph.\n- **Suggestions are a real list now, and every row starts with a ⇥ Tab chip.** One row for the pattern (Date/Time/curl as before), and when there is no pattern: word suggestions — a completion of what you are typing and a spelling fix (did you mean), drawn from a built-in dictionary plus the words of your own document. Move with ↑ and ↓, accept the highlighted row with Tab, dismiss with Esc, or click a row with the mouse.\n\n## v1.3.3 — Suggestions, minimal curl, RTL math fix\n\nThree corrections to v1.3.2, straight from user feedback.\n\n- **Auto-pattern is now a suggestion, not a rewrite.** Nothing changes your text on its own anymore. Type 12/1/01 and a small ghost hint appears at the caret: press **Tab** to accept it once (Date(12/1/01) is written), press **Esc** or keep typing to dismiss it. A wrapper you delete stays deleted — it only comes back if you accept the hint again. Works for times and for a line that starts with curl. The Settings toggle turns hints off entirely.\n- **Curl blocks are minimal now.** A curl block shows the command itself, one ▶ button, and after you run it one status line (200 · 640 ms · 0.7 KB) and the body. No converted-code dump, no header table, no explanatory paragraphs.\n- **Fixed: math scrambled inside Persian text.** Inline formulas render as a single LTR island inside the RTL paragraph, so E = mc² keeps its order — not mc2 E=. Applies to both the immediate and the lazy KaTeX render paths.\n\n## v1.3.2 — Auto-pattern, executable curl, direction Auto, encrypted-export fix\n\nFour changes from user feedback, plus a real bug fix in the encrypted export.\n\n- **Patterns are written into the text itself.** Type `12/1/01` in the editor and it becomes `Date(12/1/01)` in the source; `13:00` becomes `Time(13:00)`. The chip only exists because the wrapper is in the text — delete it and it renders plain. A new setting, *Auto-pattern while typing*, turns this off entirely, and it also fences a `curl` line into a runnable block.\n- **```curl blocks execute.** A curl command is converted to fetch code, shown next to a **Run** button that sends the request from your browser and prints status, headers, body and timing. CORS failures are explained as-is. Verified live against httpbin.org.\n- **Direction: Auto.** A third direction option where the interface stays LTR and every paragraph decides its own alignment — Persian/Arabic blocks render RTL, everything else LTR. Pages re-saved in Auto mode drop their old LTR/RTL pin.\n- **Fixed: the encrypted HTML export rejected the right password.** The gate page double-stringified its payload, so every password failed. Verified round-trip: export with a password, unlock with the same password.\n\n## v1.3.1 — Times in text, encrypted HTML-only, emoji picker, tour typing, image paste\n\nFive refinements shipped from user feedback.\n\n- **Times are recognised too — and both dates and times now look like badges.** `13:00`, `01:00AM`, `9 a.m.`, `12 noon`, `14:30:05` and every date format render as framed chips — `Time(13:00)` with a clock icon, `Date(12/10/26)` with a calendar icon — so you can see at a glance what was recognised. Click one for details; a time chip shows 24-hour, 12-hour and minutes-since-midnight forms.\n- **Encryption is HTML-only.** The encrypted export is the same single HTML file, fully encrypted with AES-GCM + PBKDF2; the only unencrypted part is the small gate that asks for the password, decrypts the rest and renders it. There is no separate JSON format — one file, one password.\n- **Paste images straight into the editor.** Copy a screenshot anywhere and press Ctrl+V in the editor: it is stored, compressed if large, and inserted as markdown at the cursor.\n- **A built-in emoji picker** on every icon field (page editor, new document, settings). Click 🙂 and search by word — “lock”, “book”, “chart” — instead of hunting for an emoji elsewhere.\n- **Tour walkthroughs are typeable.** The step counter is now an input: type a step number and press Enter to jump there (arrows and dots still work); `:::tour` also accepts a JSON body with a steps array.\n\n## v1.3.0 — Smart dates, data tables, formula box, encryption\n\nFour big features and one bug fix.\n\n- **The E key now edits the current page.** It used to always open a blank new page — a bug. Press [kbd:E] to edit what you are reading, [kbd:N] to start a new page.\n- **Dates in text are live.** Write 12/10/2026, 2026-12-09, 10 Dec 2026 or December 25, 2026 and Lumen recognises them — click one for the full value in every format, with the relative distance (today, in 3 days) and, for ambiguous ones like 12/10/2026, a one-click flip between D/M/Y and M/D/Y readings. Pick your default in Settings → Date format.\n- **Data tables.** A ```datatable code block with CSV becomes an interactive table: click headers to sort, type to filter rows, show/hide columns, read per-column stats (sum, average, min–max), see data bars on numeric cells, copy or download the result as CSV. Cells support Excel-style formulas — =C2*25, =SUM(C), =AVG(D), MIN/MAX/COUNT/STDEV — computed in the browser.\n- **A math formula box.** Press [kbd:Ctrl+M] inside the editor for a dialog with a live KaTeX preview, a symbol palette (fractions, integrals, matrices) and Insert-into-page.\n- **Password-protected exports.** Export → Encrypted HTML produces a single file encrypted with AES-GCM + PBKDF2 (310,000 iterations) that opens with a password prompt in any browser, no tools. The JSON backup can be encrypted the same way and re-imported with the password.\n\n## v1.2.1 — Polish pass\n\nA round of fixes for the rough edges on every screen. There is nothing new to learn — things simply work the way they look like they should.\n\n- **Shortcuts cannot fire behind a dialog.** Single-key shortcuts are paused while a dialog, a menu or the editor is open, and while you type in any field. [kbd:Esc] now closes only the top layer (a menu first, then the dialog under it, then the editor) instead of wiping everything that is open.\n- **A real shortcut list on [kbd:?].** The `?` key opens a keyboard-shortcuts dialog; the command palette keeps [kbd:⌘K].\n- **Unsaved changes are never lost silently.** As soon as you edit a page the editor shows a dot and the words *Unsaved changes*. It asks before you close it, switch to another page or leave the file, and [kbd:Ctrl+S] saves as before.\n- **Delete, restore and reset ask inside the app.** The browser's own confirmation box is blocked in embedded previews and iframes, which used to make *Delete page* do nothing. Every confirmation is now an in-app dialog that starts on **Cancel**, so pressing Enter never confirms a destructive action by accident.\n- **A tidier top bar.** The buttons are grouped (save and edit, navigate, share), the duplicate `</>` export button is gone, and on narrower screens the actions that no longer fit move into a **⋯ More** menu.\n- **Phones.** The sidebar is a drawer with a dimmed backdrop, the top bar has a search button, the editor switches between **Write** and **Preview** instead of stacking two tiny panes, and the formatting toolbar can be hidden to give the text more room.\n- **Search and outline.** The search dropdown lines up under the field (and under the whole top bar on phones) with a header that shows the number of results and a close button. Outline cards, images, tour dots and export options all work from the keyboard.\n- **Reading progress on every page.** The status bar shows how far you are even on pages without headings, and *Last visited* refers to your previous visit instead of always saying *just now*.\n- **Readable colours.** Muted text, accent-coloured text, status colours and the smallest labels meet a 4.5:1 contrast ratio on all five themes, and a custom accent colour automatically gets a readable text variant.\n- **Links that behave like links.** Sidebar entries, the on-page outline, heading anchors and the previous / next buttons are real links with visible focus states; wide tables scroll inside their own box instead of stretching the page.\n\n## v1.2 — Live HTML embeds & real saving\n\n- **Drop an `.html` file → get a live page, not code.** Dropping or uploading an HTML file into the editor now embeds it as a *running, sandboxed page* — with **↗ Open** (new tab) and **⬇ Save** buttons right above it. The page source stays one short `:::embed file://…` block, and exports carry the file inside them, so the embed keeps working in shared copies.\n- **Ctrl+S now actually saves.** Outside the editor, [kbd:Ctrl+S] — or the new 💾 top-bar button — downloads a fresh standalone copy of the whole documentation: engine, pages, media, everything. This works even where the browser's own \"save page\" fails (blob previews, iframes, embedded web-views), and it works **inside exported files too**, so readers can save their own copy with one click.\n- **Moving documentation = moving one file.** Every export is a complete, self-contained Lumen file. Email it, put it on a USB stick, host it on any static server — double-click and it runs.\n\n:::tip\nThe 💾 button stays visible in viewer mode. Hand an exported file to your readers: they can save their own copy even if they never touch a keyboard shortcut.\n:::\n\n## v1.1 — \"Make it just work\"\n\nv1.1 is the \"make it just work\" release: every bug from the v1.0 notes is fixed, the biggest wishes are built, and the file is now assembled from clean source parts.\n\n## Fixed\n\n- **Uploads no longer blow up storage.** Media files now live in IndexedDB (hundreds of MB) instead of localStorage (~5MB), and big images are automatically downscaled on upload. Old documents migrate automatically.\n- **⌘K arrow keys keep the selection in sight.** The palette (and search) now scroll the highlighted item into view instead of letting it leave the screen.\n- **Overlays have visible close buttons.** The command palette, search dropdown, and image zoom all show a ✕ now — no more hunting for the shortcut.\n- **Mermaid diagrams follow your theme** (light themes get light diagrams).\n- A stack of small ones: duplicate heading anchors, TOC listener leak, density toggle not resetting, `\"` in titles breaking attributes, imports leaving you on a stale page, exports corrupted by literal `<\/script>` in content.\n\n## New\n\n:::card-grid\n:::card 🔒 Viewer mode\nPress [kbd:V] to hide every editing control — perfect for handing the file to readers. They keep themes, search, and export; the editor disappears.\n:::\n:::card ⏱ Version history\nSnapshots are taken automatically before every destructive action (delete, import, reset, remote update). Press [kbd:H] to browse and restore.\n:::\n:::card ⬇ Update & Sync\nPoint Lumen at a GitHub repo (Settings → Update & Sync) and pull updated documentation straight into the browser — with an optional token for private repos.\n:::\n:::card ⬡ Flowcharts\nFour shapes, four directions, auto-organized. See [Custom Extensions](page://custom-extensions).\n:::\n:::card 📷 Walkthroughs\nClickable screenshot tours — show an app in work using only images.\n:::\n:::card 🌐 Offline mode\nCDN libraries are cached on first visit; after that the file works with no network at all. The status bar shows Online/Offline.\n:::\n:::\n\nAlso new: **accent color + custom CSS** in Settings, an optional **AI assist** (bring your own OpenAI-compatible endpoint — improve, fix, summarize, translate to/from Persian), **Alt+←** to go back, and new pages land in your face after saving instead of hiding in the sidebar.\n\n## For developers\n\nThe single file is now *built* from `src/` parts — styles, body, engine, and content live in separate files and `./build.sh` glues them together. Fork-friendly, diff-friendly, still one file to ship.\n\n```bash\ngit clone https://github.com/mehmannavaz/LumenDocumentation\ncd LumenDocumentation\n./build.sh          # produces Lumen_documentation.html\n```\n\n:::tip\nEverything is still one HTML file. `build.sh` just makes editing it humane.\n:::\n"
   },
   {
     "id": "theory-single-file",
@@ -14406,7 +14630,7 @@ window.__LUMEN_DEFAULT_PAGES__ = [
       "markdown"
     ],
     "dir": "ltr",
-    "content": "# Markdown Reference\n\nLumen supports the full GitHub-Flavored Markdown spec, plus a few extensions documented on the next page. This page is a tour.\n\n## Headings\n\n```markdown\n# H1 — page title (rendered separately by the engine)\n## H2 — major section, gets accent underline\n### H3 — subsection, accent color\n#### H4 — minor heading\n```\n\n## Text formatting\n\n**Bold**, *italic*, ~~strikethrough~~, `inline code`, and [links](https://example.com).\n\n> Blockquotes are styled with an accent bar and a tinted background. They work for short callouts or for quoting external sources.\n\n## Lists\n\nUnordered:\n\n- First item\n- Second item\n  - Nested item\n  - Another nested item\n- Third item\n\nOrdered:\n\n1. Step one\n2. Step two\n3. Step three\n\nTask list:\n\n- [x] Set up the engine\n- [x] Write the documentation\n- [ ] Ship v2\n\n## Code\n\nInline: `const x = 42`\n\nCode block with syntax highlighting:\n\n```js\n// Fibonacci, but make it pretty\nfunction fib(n) {\n  if (n < 2) return n;\n  let [a, b] = [0, 1];\n  for (let i = 2; i <= n; i++) {\n    [a, b] = [b, a + b];\n  }\n  return b;\n}\n\nconsole.log(fib(20)); // 6765\n```\n\n```python\ndef quicksort(arr):\n    if len(arr) <= 1:\n        return arr\n    pivot = arr[len(arr) // 2]\n    left = [x for x in arr if x < pivot]\n    middle = [x for x in arr if x == pivot]\n    right = [x for x in arr if x > pivot]\n    return quicksort(left) + middle + quicksort(right)\n```\n\n```bash\n# A typical Lumen workflow\ncurl -O https://example.com/documentation.html\nopen documentation.html\n# Press E to edit, ⌘K to navigate, ⬇ to export\n```\n\nHover any code block to reveal the copy button. Click it to copy.\n\n## Tables\n\n| Feature      | Status | Notes                              |\n|--------------|--------|------------------------------------|\n| Markdown     | ✅      | GFM + custom extensions            |\n| RTL          | ✅      | Per block (Auto), or per page      |\n| Themes       | ✅      | 5 built-in                         |\n| Search       | ✅      | Indexed, instant                   |\n| Export       | ✅      | `.md` zip + JSON backup            |\n| Math         | ✅      | KaTeX, inline and display          |\n| Diagrams     | ✅      | Mermaid                            |\n| Annotations  | 🚧     | Planned for v1.1                   |\n\n## Math\n\nInline: $E = mc^2$ and $\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}$\n\nDisplay:\n\n$$\n\\int_{-\\infty}^{\\infty} e^{-x^2} \\, dx = \\sqrt{\\pi}\n$$\n\n$$\n\\nabla \\times \\vec{B} = \\mu_0 \\vec{J} + \\mu_0 \\varepsilon_0 \\frac{\\partial \\vec{E}}{\\partial t}\n$$\n\n## Mermaid diagrams\n\n```mermaid\nsequenceDiagram\n    participant U as User\n    participant E as Engine\n    participant S as State\n    U->>E: Click page link\n    E->>S: Update currentPageId\n    S->>E: Trigger render\n    E->>U: Show new page\n```\n\n```mermaid\ngraph LR\n    A[Markdown] --> B[Preprocess]\n    B --> C[marked.js]\n    C --> D[DOMPurify]\n    D --> E[KaTeX]\n    D --> F[Mermaid]\n    E --> G[DOM]\n    F --> G\n```\n\n## Blockquotes\n\n> \"The best documentation is the one you actually read.\"\n>\n> — every developer, eventually\n\n## Horizontal rules\n\nA horizontal rule with a decorative center mark:\n\n---\n\n## Nesting\n\nYou can nest lists, blockquotes, and code:\n\n1. First, do this.\n2. Then:\n   > A quote inside a list item.\n3. Finally, run:\n\n   ```bash\n   echo \"done\"\n   ```\n\n## Internal links\n\nLinks of the form `page://page-id` become internal navigation links:\n\n- [Go to the Architecture page](page://architecture)\n- [Go to the Manifesto](page://manifesto)\n\n## Images\n\nImages are clickable to zoom. Use standard markdown syntax:\n\n```markdown\n![Alt text](https://example.com/image.png)\n```\n\n:::warning\nExternal images require an internet connection. For offline use, embed images as data URLs (base64). When you export, Lumen extracts data-URL images into an `assets/` folder automatically.\n:::\n\n## Embedded media (audio, video, PDF)\n\nWhen you drag-and-drop an audio, video, PDF, or image file into the editor, Lumen embeds it as a data URL. To keep the page clean, these are rendered as **collapsible embed boxes** — a small header with an icon, filename, and file size. Click the header to expand and reveal the actual player or viewer.\n\nSupported formats:\n\n- **Images**: png, jpg, gif, webp, svg, bmp\n- **Audio**: mp3, wav, ogg, m4a, flac\n- **Video**: mp4, webm, mov, avi\n- **PDF**: rendered inline with the browser's PDF viewer\n- **CSV/TSV**: auto-converted to a markdown table\n- **LaTeX** (`.tex`): embedded as display math\n\nYou can also write the HTML directly:\n\n```html\n<audio controls src=\"path-to-audio.mp3\"></audio>\n<video controls src=\"path-to-video.mp4\"></video>\n```\n"
+    "content": "# Markdown Reference\n\nLumen supports the full GitHub-Flavored Markdown spec, plus a few extensions documented on the next page. This page is a tour.\n\n## Headings\n\n```markdown\n# H1 — page title (rendered separately by the engine)\n## H2 — major section, gets accent underline\n### H3 — subsection, accent color\n#### H4 — minor heading\n```\n\n## Text formatting\n\n**Bold**, *italic*, ~~strikethrough~~, `inline code`, and [links](https://example.com).\n\n> Blockquotes are styled with an accent bar and a tinted background. They work for short callouts or for quoting external sources.\n\n## Lists\n\nUnordered:\n\n- First item\n- Second item\n  - Nested item\n  - Another nested item\n- Third item\n\nOrdered:\n\n1. Step one\n2. Step two\n3. Step three\n\nTask list:\n\n- [x] Set up the engine\n- [x] Write the documentation\n- [ ] Ship v2\n\n## Code\n\nInline: `const x = 42`\n\nCode block with syntax highlighting:\n\n```js\n// Fibonacci, but make it pretty\nfunction fib(n) {\n  if (n < 2) return n;\n  let [a, b] = [0, 1];\n  for (let i = 2; i <= n; i++) {\n    [a, b] = [b, a + b];\n  }\n  return b;\n}\n\nconsole.log(fib(20)); // 6765\n```\n\n```python\ndef quicksort(arr):\n    if len(arr) <= 1:\n        return arr\n    pivot = arr[len(arr) // 2]\n    left = [x for x in arr if x < pivot]\n    middle = [x for x in arr if x == pivot]\n    right = [x for x in arr if x > pivot]\n    return quicksort(left) + middle + quicksort(right)\n```\n\n```bash\n# A typical Lumen workflow\ncurl -O https://example.com/documentation.html\nopen documentation.html\n# Press E to edit, ⌘K to navigate, ⬇ to export\n```\n\nHover any code block to reveal the copy button. Click it to copy.\n\n## Tables\n\n| Feature      | Status | Notes                              |\n|--------------|--------|------------------------------------|\n| Markdown     | ✅      | GFM + custom extensions            |\n| RTL          | ✅      | Per block (Auto), or per page      |\n| Themes       | ✅      | 5 built-in                         |\n| Search       | ✅      | Indexed, instant                   |\n| Export       | ✅      | `.md` zip + JSON backup            |\n| Math         | ✅      | KaTeX, inline and display          |\n| Diagrams     | ✅      | Mermaid                            |\n| Annotations  | 🚧     | Planned for v1.1                   |\n\n## Math\n\nInline: $E = mc^2$ and $\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}$\n\nDisplay:\n\n$$\n\\int_{-\\infty}^{\\infty} e^{-x^2} \\, dx = \\sqrt{\\pi}\n$$\n\n$$\n\\nabla \\times \\vec{B} = \\mu_0 \\vec{J} + \\mu_0 \\varepsilon_0 \\frac{\\partial \\vec{E}}{\\partial t}\n$$\n\n## Mermaid diagrams\n\n```mermaid\nsequenceDiagram\n    participant U as User\n    participant E as Engine\n    participant S as State\n    U->>E: Click page link\n    E->>S: Update currentPageId\n    S->>E: Trigger render\n    E->>U: Show new page\n```\n\n```mermaid\ngraph LR\n    A[Markdown] --> B[Preprocess]\n    B --> C[marked.js]\n    C --> D[DOMPurify]\n    D --> E[KaTeX]\n    D --> F[Mermaid]\n    E --> G[DOM]\n    F --> G\n```\n\n## Blockquotes\n\n> \"The best documentation is the one you actually read.\"\n>\n> — every developer, eventually\n\n## Horizontal rules\n\nA horizontal rule with a decorative center mark:\n\n---\n\n## Nesting\n\nYou can nest lists, blockquotes, and code:\n\n1. First, do this.\n2. Then:\n   > A quote inside a list item.\n3. Finally, run:\n\n   ```bash\n   echo \"done\"\n   ```\n\n## Internal links\n\nLinks of the form `page://page-id` become internal navigation links:\n\n- [Go to the Architecture page](page://architecture)\n- [Go to the Manifesto](page://manifesto)\n\n## Images\n\nImages are clickable to zoom. Use standard markdown syntax:\n\n```markdown\n![Alt text](https://example.com/image.png)\n```\n\n:::warning\nExternal images require an internet connection. For offline use, embed images as data URLs (base64). When you export, Lumen extracts data-URL images into an `assets/` folder automatically.\n:::\n\n## Embedded media (audio, video, PDF)\n\nWhen you drag-and-drop an audio, video, PDF, or image file into the editor, Lumen embeds it as a data URL. To keep the page clean, these are rendered as **collapsible embed boxes** — a small header with an icon, filename, and file size. Click the header to expand and reveal the actual player or viewer.\n\nSupported formats:\n\n- **Images**: png, jpg, gif, webp, svg, bmp\n- **Audio**: mp3, wav, ogg, m4a, flac\n- **Video**: mp4, webm, mov, avi\n- **PDF**: rendered inline with the browser's PDF viewer\n- **CSV/TSV**: auto-converted to a markdown table\n- **LaTeX** (`.tex`): embedded as display math\n\n\n\n\n\nSizing a video or image: add `width` (or `height`) to the tag — `<video controls src=\"file://fuba98l55\" width=\"480\">` pins the player to 480 px, `width=\"75%\"` takes 75% of the column. The player's scale control (in ⚙) multiplies on top of this size.\n\n\n\nThe video player is custom: overlay controls that fade when idle, a big center play button, seek with a hover time tooltip, volume, speed, loop, frame step, picture-in-picture and fullscreen. Focus the video and press ?-listed keys; double-click the left/right thirds to skip 10 s, the middle for fullscreen. ⚙ holds speed, scale, loop, frame step and the native-controls switch.\n\n\n\nYou can also write the HTML directly:\n\n```html\n<audio controls src=\"path-to-audio.mp3\"></audio>\n<video controls src=\"path-to-video.mp4\"></video>\n```\n"
   },
   {
     "id": "custom-extensions",
