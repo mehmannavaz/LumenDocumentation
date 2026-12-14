@@ -1,6 +1,6 @@
 <script>
 // Final init once everything is loaded.
-// Waits for the CDN libraries (or their offline cache fallback) before booting the engine.
+// Waits until the libraries bundled into this file are unpacked, then boots the engine.
 window.addEventListener('DOMContentLoaded', async () => {
   try {
     if (window.LumenLibs && window.LumenLibs.ready) await window.LumenLibs.ready;

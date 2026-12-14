@@ -1,0 +1,42 @@
+
+/* ============================================================
+   v1.3.15 — PUBLISH & SYNC
+   The sync indicator in the status bar, the token state line and
+   the status colours in Settings.
+   ============================================================ */
+/* Status bar: is GitHub up to date? Hidden until a token or a
+   repository is known, so a file that is only used locally stays quiet. */
+.status-sync {
+  max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.status-sync.is-busy { color: var(--accent-text); border-color: var(--accent); cursor: progress; }
+.status-sync.is-busy::before {
+  content: ''; width: 9px; height: 9px; flex-shrink: 0;
+  border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
+  animation: syncSpin 0.8s linear infinite;
+}
+.status-sync.is-ok { color: var(--c-success); }
+.status-sync.is-warn { color: var(--c-warning); }
+.status-sync.is-err { color: var(--c-danger); border-color: var(--c-danger); }
+.status-sync.is-info { color: var(--text-muted); }
+.status-sync:not([hidden]) + .status-btn { margin-inline-start: 0; }
+
+/* Settings: the one status line of Publish & Sync */
+.sync-status { display: block; }
+.sync-status.is-busy { color: var(--accent-text); }
+.sync-status.is-ok { color: var(--c-success); }
+.sync-status.is-warn { color: var(--c-warning); }
+.sync-status.is-err { color: var(--c-danger); }
+.sync-status.is-info { color: var(--text-muted); }
+
+/* "Saved in this browser" under the token field */
+.sync-token-state { margin-top: -2px; }
+.sync-token-state.is-ok { color: var(--c-success); }
+.sync-token-state.is-err { color: var(--c-danger); }
+.sync-signin { width: 100%; margin-top: 10px; }
+.sync-signin[hidden] { display: none; }
+
+@media (max-width: 640px) {
+  .status-sync { max-width: 120px; }
+}

@@ -13,6 +13,9 @@ const Lumen = (() => {
   // tag further down the document. Reading lazily (not at IIFE parse time)
   // is essential because the pages script runs AFTER this engine script.
   const getDefaultDocs = () => (window.__LUMEN_DEFAULT_PAGES__ || []);
+  // Which Lumen build this file is. A published copy of the application is
+  // uploaded again only when the build changes (see the publish module).
+  const LUMEN_BUILD = '1.3.15';
 
   // -------- State --------
   const state = {
@@ -41,7 +44,7 @@ const Lumen = (() => {
     doc: {
       name: 'Lumen',
       description: 'A single-file static documentation engine',
-      version: '1.3.14',
+      version: '1.3.15',
       author: '',
       icon: '✦',
     },
@@ -49,6 +52,13 @@ const Lumen = (() => {
     history: [],
     annotations: {},
     lastVisited: {},
+    // v1.3.15 — Design mode: which parts are shown, where and how (see 05b-design.js)
+    design: null,
+    // v1.3.15 — what GitHub last held and which look this browser had then.
+    // They tell "the published version is newer" apart from "edited here".
+    syncBase: '',
+    lookBase: '',
+    freshBoot: false,      // this browser has no stored pages: it follows the published version
     prevVisit: 0,           // time of the visit before this one (status bar)
     searchIndex: [],
   };
@@ -156,16 +166,24 @@ const Lumen = (() => {
 
   let saveWarned = false;
   function save() {
+    // v1.3.15 — the copy shown inside the device preview never writes to the storage
+    if (window.__LUMEN_PREVIEW__) return;
     try {
+      // v1.3.15 — the settings go first. They are small and they hold the
+      // keys; when the storage is full, the pages below are what fails,
+      // never the token.
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         pages: state.pages,
         bookmarks: state.bookmarks,
         annotations: state.annotations,
         lastVisited: state.lastVisited,
         doc: state.doc,
+        design: state.design || null,
+        syncBase: state.syncBase || '',
+        lookBase: state.lookBase || '',
         // NOTE: fileStore intentionally NOT here anymore — it lives in IndexedDB.
       }));
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
       saveWarned = false;
     } catch (e) {
       console.warn('Save failed:', e);
@@ -200,6 +218,14 @@ const Lumen = (() => {
       state.annotations = data.annotations || {};
       state.lastVisited = data.lastVisited || {};
       if (data.doc) Object.assign(state.doc, data.doc);
+      // v1.3.15 — the design travels with the pages: the saved one, else the one embedded in this file
+      state.design = data.design && typeof data.design === 'object' ? data.design
+        : (window.__LUMEN_DESIGN__ && typeof window.__LUMEN_DESIGN__ === 'object' ? JSON.parse(JSON.stringify(window.__LUMEN_DESIGN__)) : null);
+      state.syncBase = data.syncBase || '';
+      state.lookBase = data.lookBase || '';
+      // No stored pages: this browser starts from what is embedded in this
+      // file (or from the published version, see bootSiteSync).
+      state.freshBoot = !data.pages || !data.pages.length;
       // MIGRATION: older versions kept base64 files inside localStorage —
       // move them to IndexedDB once, then strip them from the localStorage copy.
       if (data.fileStore && Object.keys(data.fileStore).length) {
@@ -225,6 +251,8 @@ const Lumen = (() => {
       });
       Object.assign(state.settings, s);
     } catch (e) { /* storage blocked — keep defaults / embedded settings */ }
+    // A key that a failed or partial write lost comes back from its own copy
+    restoreSecrets();
     // v1.3.10 — Auto (per block) replaced LTR as the default direction. A
     // profile written by an older version cannot tell a chosen LTR from the
     // old default, so it is moved to Auto once (the same goes for the
@@ -285,6 +313,7 @@ const Lumen = (() => {
         pages: JSON.parse(JSON.stringify(state.pages)),
         doc: { ...state.doc },
         bookmarks: [...state.bookmarks],
+        design: state.design ? JSON.parse(JSON.stringify(state.design)) : null,
       },
     });
     if (versions.length > MAX_VERSIONS) versions.length = MAX_VERSIONS;
@@ -330,7 +359,10 @@ const Lumen = (() => {
     state.pages = JSON.parse(JSON.stringify(v.data.pages));
     if (v.data.doc) state.doc = { ...v.data.doc };
     state.bookmarks = (v.data.bookmarks || []).slice();
+    // v1.3.15 — a snapshot from before Design mode has no design: the current one stays
+    if (v.data.design !== undefined) state.design = v.data.design ? JSON.parse(JSON.stringify(v.data.design)) : null;
     applyDocSettings();
+    applyDesign();
     buildSearchIndex();
     save();
     gcFiles();
@@ -1025,51 +1057,26 @@ const Lumen = (() => {
     const rtl = pageDir === 'rtl';
     const backArrow = rtl ? '→' : '←';
     const fwdArrow = rtl ? '←' : '→';
-    const prevHtml = prev ? `<a class="page-nav-link prev" href="#${prev.id}" onclick="Lumen.go('${prev.id}'); return false;"><div class="page-nav-label">${backArrow} Previous</div><div class="page-nav-title">${escapeHtml(prev.title)}</div></a>` : '<div></div>';
-    const nextHtml = next ? `<a class="page-nav-link next" href="#${next.id}" onclick="Lumen.go('${next.id}'); return false;"><div class="page-nav-label">Next ${fwdArrow}</div><div class="page-nav-title">${escapeHtml(next.title)}</div></a>` : '<div></div>';
+    // v1.3.15 — the header and the footer come from the document's design:
+    // mountDesign() places the parts (breadcrumb, title, dates, the links to
+    // the previous and the next page…) into the two slots below. With the
+    // default design the result is the header and the footer as before.
+    setDsPageCtx({
+      page, idx, num, total, isCover, rtl,
+      homeId: state.pages[0] ? state.pages[0].id : pageId,
+      prev: prev ? { id: prev.id, title: prev.title } : null,
+      next: next ? { id: next.id, title: next.title } : null,
+    });
 
-    const homeId = state.pages[0] ? state.pages[0].id : pageId;
-    // Header actions (hidden in viewer mode by CSS)
-    const actions = `
-        <div class="page-header-actions">
-          <button type="button" class="page-action-btn" onclick="Lumen.openEditor('${pageId}')" title="Edit this page">${ICON.edit} Edit</button>
-          <button type="button" class="page-action-btn page-action-delete" onclick="Lumen.deletePage('${pageId}')" title="Delete this page">${ICON.trash} Delete</button>
-        </div>`;
-
-    // Cover layout: title slide — no breadcrumb, no page-meta, larger title
-    const headerHtml = isCover ? `
-      <div class="page-header cover-header">
-        ${actions}
-        <h1 class="page-title cover-title">${escapeHtml(page.title)}</h1>
-        ${subtitle}
-      </div>
-    ` : `
-      <div class="page-header">
-        ${actions}
-        <div class="page-breadcrumb">
-          <a class="internal-link" data-page="${homeId}" href="#${homeId}">Home</a>
-          <span class="sep">/</span>
-          <span>${escapeHtml(page.section || 'Documentation')}</span>
-          <span class="sep">/</span>
-          <span class="crumb-current">${escapeHtml(page.title)}</span>
-        </div>
-        <h1 class="page-title">${escapeHtml(page.title)}</h1>
-        ${subtitle}
-        <div class="page-meta">
-          <span class="page-meta-item">${ICON.file} Page ${num} of ${total}</span>
-          <span class="page-meta-item">${ICON.clock} ${readingTime(page.content || '')} min read</span>
-          <span class="page-meta-item">${ICON.pen} ${wordCount(page.content || '')} words</span>
-          ${tags ? `<span class="page-meta-item">${tags}</span>` : ''}
-        </div>
-      </div>
-    `;
-
+    // A video that is playing on the page that goes away is stopped, and it
+    // remembers its place (the mini player lives outside the page and plays on)
+    $$('#page video').forEach(v => { if (!v.paused) v.pause(); });
     $('#page').innerHTML = `
-      ${headerHtml}
+      <div class="page-header${isCover ? ' cover-header' : ''}"><div class="ds-slot" data-slot="page.head"></div></div>
       <div class="markdown" ${dirAttr}>${html}</div>
-      <nav class="page-nav">${prevHtml}${nextHtml}</nav>
+      <nav class="page-nav"><div class="ds-slot" data-slot="page.foot"></div></nav>
     `;
-
+    mountDesign();
     // KaTeX — math is already rendered to HTML in renderMarkdown() via restoreMath().
     // If KaTeX wasn't loaded at render time, math-placeholder elements exist — load KaTeX and render them.
     const pageEl = $('#page');
@@ -1153,9 +1160,11 @@ const Lumen = (() => {
     // v1.3.13 — custom video player around every <video> on the page
     $$('#page video').forEach(v => enhanceVideoPlayer(v));
 
-    // Update URL hash
+    // Update URL hash. Inside a framed copy of the file (the device preview
+    // in Design mode) the browser refuses to change the address: the page
+    // is shown all the same.
     if (window.location.hash !== '#' + pageId) {
-      history.replaceState(null, '', '#' + pageId + (anchor ? ',' + anchor : ''));
+      try { history.replaceState(null, '', '#' + pageId + (anchor ? ',' + anchor : '')); } catch (e) { /* not allowed here */ }
     }
 
     // Scroll to anchor if specified
@@ -1182,10 +1191,23 @@ const Lumen = (() => {
   //    "Lumen controls" pill so it can always be switched back
   //  - everything the old bar had: volume + mute, PiP, fullscreen,
   //    keyboard shortcuts, persisted speed/scale/volume/mute/loop
+  // v1.3.15 — the second round:
+  //  - resume: the place you stopped is kept per video and offered back
+  //  - mini player: the video keeps playing in a small floating window
+  //    while you read on (or open another page)
+  //  - A–B loop, bookmarks on the timeline, a frame preview while scrubbing
+  //  - picture: brightness, contrast, saturation, rotate, mirror
+  //  - frame capture (copy or save as PNG), an info panel, a clear error
+  //    state with a retry, on-screen hints for every change
   // ================================================================
 
-  // persisted per-video preferences: { [key]: { scale, speed, volume, muted, loop } }
+  // persisted per-video preferences: { [key]: { scale, speed, volume, muted, loop, time, marks, pic } }
   const videoPrefsKey = 'lumen.videoPrefs.v2';
+  // The one mini player that may be open: { key, wrap, leave }
+  let lumenMini = null;
+  // Set when the mini player had to be closed by drawing the page again:
+  // the player built in its place continues the film where it was
+  let lumenResumeNow = null;
   function loadVideoPrefs() {
     try { return JSON.parse(localStorage.getItem(videoPrefsKey)) || {}; }
     catch (e) { return {}; }
@@ -1227,10 +1249,27 @@ const Lumen = (() => {
     // stays a switch inside the ⚙ menu, one click away)
     video.controls = false;              // we render our own surface
 
+    // The same video may already be playing in the mini player (its page was
+    // shown again): that window stays, and the page shows a button that
+    // brings the player back to its place
+    if (lumenMini && lumenMini.key === key) {
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'lvp-backlink';
+      back.textContent = '▭ This video is in the mini player — put it back here';
+      back.addEventListener('click', () => lumenMini.leave());
+      video.replaceWith(back);
+      return;
+    }
+
     // ---- markup ----
     const wrap = document.createElement('div');
     wrap.className = 'lvp';
     video.parentNode.insertBefore(wrap, video);
+    // The empty place the player returns to when it leaves the mini window
+    const hole = document.createElement('div');
+    hole.className = 'lvp-hole';
+    wrap.parentNode.insertBefore(hole, wrap);
 
     const shell = document.createElement('div');   // scales + scrolls
     shell.className = 'lvp-shell';
@@ -1256,12 +1295,14 @@ const Lumen = (() => {
       '<div class="lvp-gradient"></div>' +
       '<div class="lvp-center"><button type="button" class="lvp-bigplay" title="Play (K)" aria-label="Play">▶</button>' +
         '<div class="lvp-spinner" hidden></div></div>' +
+      '<button type="button" class="lvp-resume" hidden title="Continue from where you stopped"></button>' +
       '<button type="button" class="lvp-skip lvp-skipb" title="Double left: back 10 s">« 10</button>' +
       '<button type="button" class="lvp-skip lvp-skipf" title="Double right: forward 10 s">10 »</button>' +
       '<div class="lvp-bar">' +
         '<div class="lvp-seek" role="slider" aria-label="Seek" tabindex="0">' +
-          '<div class="lvp-track"><div class="lvp-buffer"></div><div class="lvp-played"><div class="lvp-knob"></div></div></div>' +
-          '<div class="lvp-hovertime"></div>' +
+          '<div class="lvp-track"><div class="lvp-buffer"></div><div class="lvp-played"><div class="lvp-knob"></div></div>' +
+            '<div class="lvp-abrange" hidden></div><div class="lvp-marks"></div></div>' +
+          '<div class="lvp-hovertime" hidden><div class="lvp-hoverthumb"></div><span class="lvp-hovertxt"></span></div>' +
         '</div>' +
         '<div class="lvp-row">' +
           '<button type="button" class="lvp-btn lvp-play" title="Play (K)" aria-label="Play">▶</button>' +
@@ -1271,11 +1312,28 @@ const Lumen = (() => {
           '<div class="lvp-volume"><button type="button" class="lvp-btn lvp-mute" title="Mute (M)" aria-label="Mute">🔊</button>' +
             '<input type="range" class="lvp-vol" min="0" max="1" step="0.05" value="1" aria-label="Volume"></div>' +
           '<div class="lvp-spacer"></div>' +
+          '<button type="button" class="lvp-btn lvp-text lvp-ab" title="A–B loop (A): press for the start, again for the end, once more to clear" aria-label="A to B loop">A–B</button>' +
+          '<button type="button" class="lvp-btn lvp-markbtn" title="Bookmark this moment (B)" aria-label="Bookmark this moment">⚑</button>' +
           '<button type="button" class="lvp-btn lvp-pip" title="Picture-in-picture (P)" aria-label="Picture in picture">⧉</button>' +
+          '<button type="button" class="lvp-btn lvp-mini-toggle" title="Mini player: keep the video in a small window while you read on" aria-label="Mini player">▭</button>' +
+          '<button type="button" class="lvp-btn lvp-expand" title="Back into the page" aria-label="Back into the page">⤢</button>' +
+          '<button type="button" class="lvp-btn lvp-close" title="Close the mini player" aria-label="Close the mini player">×</button>' +
           '<button type="button" class="lvp-btn lvp-settings" title="Settings" aria-label="Settings" aria-haspopup="menu">⚙</button>' +
           '<button type="button" class="lvp-btn lvp-fs" title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>' +
         '</div>' +
       '</div>';
+
+    // v1.3.15 — info panel (top left) and the error state (fills the stage)
+    const stats = document.createElement('div');
+    stats.className = 'lvp-stats';
+    stats.hidden = true;
+    ui.appendChild(stats);
+    const errorBox = document.createElement('div');
+    errorBox.className = 'lvp-error';
+    errorBox.hidden = true;
+    errorBox.innerHTML = '<div class="lvp-error-title">This video could not be played</div>' +
+      '<div class="lvp-error-msg"></div><button type="button" class="lvp-retry">Try again</button>';
+    stage.appendChild(errorBox);
 
     // settings menu (speed / loop / frame step / scale / native mode)
     const menu = document.createElement('div');
@@ -1301,13 +1359,27 @@ const Lumen = (() => {
       play: q('.lvp-play'), back: q('.lvp-back'), fwd: q('.lvp-fwd'),
       cur: q('.lvp-cur'), dur: q('.lvp-dur'), seek: q('.lvp-seek'),
       track: q('.lvp-track'), buffer: q('.lvp-buffer'), played: q('.lvp-played'),
-      hovertime: q('.lvp-hovertime'), vol: q('.lvp-vol'), mute: q('.lvp-mute'),
+      hovertime: q('.lvp-hovertime'), hovertxt: q('.lvp-hovertxt'), hoverthumb: q('.lvp-hoverthumb'),
+      vol: q('.lvp-vol'), mute: q('.lvp-mute'),
       pip: q('.lvp-pip'), fs: q('.lvp-fs'), settings: q('.lvp-settings'),
       gradient: q('.lvp-gradient'), center: q('.lvp-center'),
+      // v1.3.15
+      abrange: q('.lvp-abrange'), marks: q('.lvp-marks'), resume: q('.lvp-resume'),
+      ab: q('.lvp-ab'), markbtn: q('.lvp-markbtn'), miniToggle: q('.lvp-mini-toggle'),
+      expand: q('.lvp-expand'), closeBtn: q('.lvp-close'),
+      stats, errorBox, errmsg: errorBox.querySelector('.lvp-error-msg'), retry: errorBox.querySelector('.lvp-retry'),
     };
 
     let scale = mine.scale || 100;
     let nativeMode = false;    // true = the browser's own controls
+    // v1.3.15 state: the place to resume from, bookmarks, the A–B loop and
+    // the picture settings (all but the loop are kept per video)
+    let resumeAt = (typeof mine.time === 'number' && mine.time > 0) ? mine.time : 0;
+    let marks = Array.isArray(mine.marks) ? mine.marks.filter(t => typeof t === 'number' && t >= 0).sort((a, b) => a - b) : [];
+    const pic = Object.assign({ bri: 100, con: 100, sat: 100, rot: 0, mirror: false }, mine.pic && typeof mine.pic === 'object' ? mine.pic : {});
+    let abA = null, abB = null;
+    let miniOn = false;
+    let statsOn = false;
 
     // ---- size: honor width/height attributes, then scale on top ----
     // A "75%" width makes the video 3/4 of the column; "480" pins pixels.
@@ -1343,10 +1415,38 @@ const Lumen = (() => {
       const p = loadVideoPrefs();
       p[key] = Object.assign(p[key] || {}, {
         scale, speed: video.playbackRate, volume: video.volume,
-        muted: video.muted, loop: video.loop,
+        muted: video.muted, loop: video.loop, marks, pic,
       });
       saveVideoPrefs(p);
     }
+    // The place to offer next time. It is written on its own (when the video
+    // stops, every few seconds while it plays, and when the page goes away),
+    // never from persist(): the player is sized before the video is loaded,
+    // and that must not overwrite the saved place with zero.
+    function storeTime(t) {
+      lastSaved = t;
+      try {
+        const p = loadVideoPrefs();
+        p[key] = Object.assign(p[key] || {}, { time: t });
+        saveVideoPrefs(p);
+      } catch (e) {}
+    }
+    function saveTime() { storeTime(Math.round(video.currentTime * 10) / 10); }
+
+    // v1.3.15 — "Resume 0:42": the place where the film was stopped is
+    // offered when it comes back, if it is not right at the start or the end
+    function offerResume() {
+      const d = video.duration;
+      if (!isFinite(d) || resumeAt < 5 || d - resumeAt < 3) { els.resume.hidden = true; return; }
+      els.resume.textContent = '▶ Resume ' + fmtTime(resumeAt);
+      els.resume.hidden = false;
+    }
+    function hideResume() { els.resume.hidden = true; }
+    els.resume.addEventListener('click', () => {
+      video.currentTime = resumeAt;
+      els.resume.hidden = true;
+      video.play().catch(() => {});
+    });
     function setPlayIcons() {
       const t = video.paused ? '▶' : '⏸';
       els.play.textContent = t;
@@ -1361,6 +1461,21 @@ const Lumen = (() => {
     if (mine.loop) video.loop = true;
     els.vol.value = video.muted ? 0 : video.volume;
     applySize();
+    applyPicture();
+    drawMarks();
+    // Coming back from the mini window (see setMini): continue right where
+    // the film was, playing if it was playing
+    if (lumenResumeNow && lumenResumeNow.key === key) {
+      const again = lumenResumeNow;
+      lumenResumeNow = null;
+      const go = () => {
+        if (!isFinite(video.duration)) return;
+        video.currentTime = Math.max(0, Math.min(resumeAt, video.duration - 0.1));
+        if (again.play) video.play().catch(() => {});
+      };
+      if (video.readyState >= 1) go();
+      else video.addEventListener('loadedmetadata', go, { once: true });
+    }
 
     // ---- auto-hiding overlay ----
     let hideTimer = null;
@@ -1384,24 +1499,61 @@ const Lumen = (() => {
     // ---- loading / first frame ----
     video.addEventListener('waiting', () => { els.spinner.hidden = false; });
     video.addEventListener('playing', () => { els.spinner.hidden = true; });
+    // The shape of the stage follows the film, turned by a quarter when the
+    // picture is rotated (a landscape film shown upright becomes portrait)
+    function applyAspect() {
+      if (!video.videoWidth || !video.videoHeight) return;
+      const w = video.videoWidth, h = video.videoHeight;
+      stage.style.aspectRatio = (pic.rot % 180 ? h + '/' + w : w + '/' + h);
+      fitRotated();
+    }
+    video.addEventListener('loadedmetadata', () => {
+      offerResume();
+      applyAspect();
+      drawMarks();
+      drawAB();
+    });
     video.addEventListener('loadeddata', () => {
       els.fill.hidden = true;
-      // intrinsic aspect ratio drives the stage height from now on
-      if (video.videoHeight) stage.style.aspectRatio = video.videoWidth + '/' + video.videoHeight;
+      els.errorBox.hidden = true;
+      applyAspect();
       updTime();
     });
-    video.addEventListener('error', () => {
-      els.fill.textContent = '⚠';
-      els.fill.title = 'This video could not be loaded';
+    video.addEventListener('error', showError);
+
+    // v1.3.15 — a clear error state with a way to try again. The browser
+    // only says why with a code; the text names the usual causes.
+    function showError() {
+      const code = video.error ? video.error.code : 0;
+      const why = {
+        1: 'Loading was stopped before it finished.',
+        2: 'A network error interrupted the download.',
+        3: 'The file was found but could not be decoded — its format or codec is not supported by this browser.',
+        4: 'The file could not be found or is not a video this browser can play.',
+      }[code] || 'The file could not be loaded.';
+      const src = (video.currentSrc || video.getAttribute('src') || '').replace(/^data:[^,]{0,40},.*$/, 'embedded data');
+      els.errmsg.textContent = why + (src && src.length < 120 ? ' Source: ' + src : src ? ' Source: ' + src.slice(0, 117) + '…' : '');
+      els.errorBox.hidden = false;
+      els.fill.hidden = true;
+      els.spinner.hidden = true;
+      els.resume.hidden = true;
+    }
+    els.retry.addEventListener('click', () => {
+      els.errorBox.hidden = true;
+      els.spinner.hidden = false;
+      video.load();
     });
 
     // ---- media events → UI ----
+    let lastSaved = -99;
     const updTime = () => {
       els.cur.textContent = fmtTime(video.currentTime);
       els.dur.textContent = ' / ' + fmtTime(video.duration);
       if (isFinite(video.duration) && video.duration > 0) {
         els.played.style.width = (video.currentTime / video.duration * 100) + '%';
       }
+      // the place to resume from is kept every three seconds of playback
+      if (Math.abs(video.currentTime - lastSaved) >= 3) saveTime();
     };
     video.addEventListener('timeupdate', updTime);
     video.addEventListener('progress', () => {
@@ -1409,9 +1561,10 @@ const Lumen = (() => {
       try { for (let i = 0; i < video.buffered.length; i++) end = Math.max(end, video.buffered.end(i)); } catch (e) {}
       if (isFinite(video.duration) && video.duration > 0) els.buffer.style.width = (end / video.duration * 100) + '%';
     });
-    video.addEventListener('play', () => { setPlayIcons(); wake(); });
-    video.addEventListener('pause', () => { setPlayIcons(); wake(); });
-    video.addEventListener('ended', setPlayIcons);
+    video.addEventListener('play', () => { setPlayIcons(); wake(); hideResume(); if (abB !== null && !abRAF) abTick(); });
+    video.addEventListener('pause', () => { setPlayIcons(); wake(); saveTime(); });
+    video.addEventListener('ended', () => { setPlayIcons(); storeTime(0); });
+    video.addEventListener('seeked', () => { if (!video.paused) hideResume(); });
     video.addEventListener('volumechange', () => {
       els.mute.textContent = (video.muted || video.volume === 0) ? '🔇' : (video.volume < .5 ? '🔉' : '🔊');
       els.vol.value = video.muted ? 0 : video.volume;
@@ -1429,20 +1582,80 @@ const Lumen = (() => {
       if (isFinite(video.duration)) video.currentTime = pct * video.duration;
     }
     let seeking = false;
-    els.track.addEventListener('pointerdown', (e) => { seeking = true; els.track.setPointerCapture(e.pointerId); seekTo(e.clientX); });
+    const pctAt = (clientX) => {
+      const r = els.track.getBoundingClientRect();
+      return r.width > 0 ? Math.max(0, Math.min(1, (clientX - r.left) / r.width)) : 0;
+    };
+    els.track.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.lvp-mark')) return;     // a bookmark is a button of its own
+      seeking = true; els.track.setPointerCapture(e.pointerId); seekTo(e.clientX);
+    });
     els.track.addEventListener('pointermove', (e) => {
       if (seeking) seekTo(e.clientX);
-      // hover tooltip follows the pointer with the time under it
+      // hover tooltip follows the pointer with the time (and the frame) under it
       if (isFinite(video.duration)) {
         const r = els.track.getBoundingClientRect();
-        const pct = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-        els.hovertime.textContent = fmtTime(pct * video.duration);
-        els.hovertime.style.left = (pct * 100) + '%';
-        els.hovertime.hidden = false;
+        const pct = pctAt(e.clientX);
+        showHover(r.left + pct * r.width, pct * video.duration, pct);
+        previewFrame(pct * video.duration);
       }
     });
     els.track.addEventListener('pointerleave', () => { els.hovertime.hidden = true; });
     els.track.addEventListener('pointerup', (e) => { seeking = false; try { els.track.releasePointerCapture(e.pointerId); } catch (err) {} });
+    // The tooltip is kept inside the player: at both ends of the timeline it
+    // slides in instead of hanging over the edge (where the shell would
+    // start scrolling sideways to reach it)
+    function showHover(x, t, pct) {
+      els.hovertxt.textContent = fmtTime(t);
+      els.hovertime.hidden = false;
+      const tw = els.hovertime.offsetWidth;
+      const sr = stage.getBoundingClientRect();
+      const half = tw / 2 + 2;
+      const px = x - sr.left;
+      // in the middle of the timeline the box simply follows the pointer
+      if (px >= half && px <= sr.width - half) els.hovertime.style.left = (pct * 100) + '%';
+      else els.hovertime.style.left = Math.max(half, Math.min(sr.width - half, px)) + 'px';
+    }
+    // v1.3.15 — the frame under the pointer, from a second silent copy of the
+    // film that is only loaded the first time the timeline is hovered
+    let preview = null, previewFailed = false, previewBusy = false, lastPreviewT = -1, previewWant = null;
+    const previewCanvas = document.createElement('canvas');
+    previewCanvas.width = 168; previewCanvas.height = 94;
+    function previewFrame(t) {
+      if (previewFailed || !video.duration) return;
+      if (!preview) {
+        try {
+          preview = document.createElement('video');
+          preview.muted = true; preview.preload = 'auto'; preview.playsInline = true;
+          preview.addEventListener('seeked', () => {
+            previewBusy = false;
+            if (!preview || !preview.videoWidth) return;
+            const w = previewCanvas.width, h = previewCanvas.height;
+            const s = Math.max(w / preview.videoWidth, h / preview.videoHeight);
+            const dw = preview.videoWidth * s, dh = preview.videoHeight * s;
+            try {
+              previewCanvas.getContext('2d').drawImage(preview, (w - dw) / 2, (h - dh) / 2, dw, dh);
+              els.hoverthumb.style.backgroundImage = 'url(' + previewCanvas.toDataURL('image/jpeg', 0.7) + ')';
+              els.hovertime.classList.add('has-thumb');
+            } catch (e) { previewFailed = true; }
+          });
+          preview.addEventListener('error', () => { previewFailed = true; });
+          // the frame asked for before the copy was ready is shown now
+          preview.addEventListener('loadeddata', () => {
+            if (previewWant === null) return;
+            const t = previewWant;
+            previewWant = null;
+            previewFrame(t);
+          });
+          preview.src = video.currentSrc || video.src;
+        } catch (e) { previewFailed = true; return; }
+      }
+      if (!preview.readyState) { previewWant = t; return; }   // shown as soon as the copy is ready
+      if (previewBusy || Math.abs(t - lastPreviewT) < 0.4) return;
+      lastPreviewT = t; previewBusy = true;
+      preview.currentTime = t;
+      setTimeout(() => { previewBusy = false; }, 400);   // a seek that never lands must not block the next
+    }
     els.seek.addEventListener('keydown', (e) => {
       if (!isFinite(video.duration)) return;
       const step = { ArrowLeft: -5, ArrowRight: 5, ArrowUp: 60, ArrowDown: -60 }[e.key];
@@ -1458,13 +1671,14 @@ const Lumen = (() => {
     let clickTimer = null;
     stage.addEventListener('click', (e) => {
       if (nativeMode) return;                      // the browser bar owns clicks
-      if (e.target.closest('.lvp-bar, .lvp-menu, .lvp-bigplay, .lvp-nativepill, .lvp-skip')) return;
+      if (e.target.closest('.lvp-bar, .lvp-menu, .lvp-bigplay, .lvp-nativepill, .lvp-skip, .lvp-resume, .lvp-error, .lvp-stats')) return;
+      if (justDragged) { justDragged = false; return; }   // the mini window was moved, not clicked
       if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; return; } // a dblclick is coming
       clickTimer = setTimeout(() => { clickTimer = null; togglePlay(); }, 220);
     });
     stage.addEventListener('dblclick', (e) => {
       if (nativeMode) return;
-      if (e.target.closest('.lvp-bar, .lvp-menu, .lvp-bigplay, .lvp-nativepill, .lvp-skip')) return;
+      if (e.target.closest('.lvp-bar, .lvp-menu, .lvp-bigplay, .lvp-nativepill, .lvp-skip, .lvp-resume, .lvp-error, .lvp-stats')) return;
       if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
       const r = stage.getBoundingClientRect();
       const x = (e.clientX - r.left) / r.width;
@@ -1487,6 +1701,247 @@ const Lumen = (() => {
     els.mute.addEventListener('click', () => { video.muted = !video.muted; });
     els.vol.addEventListener('input', () => { video.volume = +els.vol.value; video.muted = false; });
 
+    // ---- v1.3.15 — A–B loop ----
+    // Press A at the start and again at the end: the film repeats that part
+    // until A is pressed a third time. The range is drawn on the timeline.
+    let abRAF = 0;
+    function abTick() {
+      if (abB === null || !stage.isConnected) { abRAF = 0; return; }
+      // timeupdate only comes four times a second: a loop needs better aim
+      if (!video.paused && !video.seeking && video.currentTime >= abB - 0.005) video.currentTime = abA;
+      abRAF = requestAnimationFrame(abTick);
+    }
+    function drawAB() {
+      const d = video.duration;
+      if (abA === null || !isFinite(d) || d <= 0) { els.abrange.hidden = true; return; }
+      els.abrange.hidden = false;
+      els.abrange.style.left = (abA / d * 100) + '%';
+      els.abrange.style.width = Math.max(0, (abB === null ? abA : abB) - abA) / d * 100 + '%';
+    }
+    function setAB() {
+      const t = video.currentTime;
+      if (abA === null) { abA = t; flash('A  ' + fmtTime(t)); }
+      else if (abB === null) {
+        if (t <= abA + 0.05) { flash('B comes after A'); return; }
+        abB = t; flash('A–B  ' + fmtTime(abA) + ' – ' + fmtTime(abB));
+        if (!video.paused && !abRAF) abTick();
+      } else {
+        abA = abB = null;
+        if (abRAF) { cancelAnimationFrame(abRAF); abRAF = 0; }
+        flash('A–B loop off');
+      }
+      els.ab.classList.toggle('on', abA !== null);
+      els.ab.setAttribute('aria-pressed', abA !== null ? 'true' : 'false');
+      drawAB();
+    }
+    els.ab.addEventListener('click', setAB);
+
+    // ---- v1.3.15 — bookmarks ----
+    // A bookmark is a moment worth coming back to: a dot on the timeline,
+    // kept for this film. Pressing B at a bookmark takes it away again.
+    function drawMarks() {
+      const d = video.duration;
+      els.marks.innerHTML = '';
+      marks.forEach((t) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'lvp-mark';
+        b.title = fmtTime(t);
+        b.setAttribute('aria-label', 'Bookmark ' + fmtTime(t));
+        if (isFinite(d) && d > 0) b.style.left = Math.min(100, t / d * 100) + '%';
+        b.addEventListener('click', (e) => { e.stopPropagation(); video.currentTime = t; flash('⚑ ' + fmtTime(t)); });
+        els.marks.appendChild(b);
+      });
+    }
+    function toggleMark() {
+      const t = Math.round(video.currentTime * 10) / 10;
+      const near = marks.find((m) => Math.abs(m - t) < 1);
+      if (near !== undefined) { marks = marks.filter((m) => m !== near); flash('Bookmark removed'); }
+      else { marks.push(t); marks.sort((a, b) => a - b); flash('⚑  ' + fmtTime(t)); }
+      persist();
+      drawMarks();
+      if (menuOpen) renderMenu();
+    }
+    function jumpMark(dir) {
+      if (!marks.length) { flash('No bookmarks yet — press B'); return; }
+      const t = video.currentTime + (dir > 0 ? 0.5 : -0.5);
+      let next;
+      if (dir > 0) next = marks.find((m) => m > t);
+      else next = marks.filter((m) => m < t).pop();
+      if (next === undefined) { flash(dir > 0 ? 'No bookmark after this point' : 'No bookmark before this point'); return; }
+      video.currentTime = next;
+      flash('⚑  ' + fmtTime(next));
+    }
+    els.markbtn.addEventListener('click', toggleMark);
+
+    // ---- v1.3.15 — the mini player ----
+    // The player leaves its place in the page and becomes a small window in
+    // a corner of the screen. It can be dragged anywhere, it stays while
+    // other pages are opened, and it goes back into the page on request.
+    let justDragged = false;
+    function setMini(on) {
+      if (on === miniOn) return;
+      miniOn = on;
+      menuOpen = false; menu.hidden = true;
+      wrap.classList.toggle('lvp-mini', on);
+      if (on) {
+        wrap.dataset.corner = 'br';
+        delete wrap.style.left;
+        delete wrap.style.top;
+        document.body.appendChild(wrap);
+        lumenMini = { key, wrap, leave: () => setMini(false) };
+        flash('Mini player — drag it anywhere');
+      } else {
+        if (lumenMini && lumenMini.wrap === wrap) lumenMini = null;
+        delete wrap.dataset.corner;
+        if (hole.isConnected) hole.parentNode.insertBefore(wrap, hole);
+        else {
+          // The page was drawn again in the meantime and its place is gone:
+          // the film stops here (so its place is kept), the page is drawn
+          // once more and the player is built in place, where it continues
+          const wasPlaying = !video.paused;
+          video.pause();
+          saveTime();
+          wrap.remove();
+          lumenResumeNow = { key, play: wasPlaying };
+          if (state.currentPageId) renderPage(state.currentPageId);
+          return;
+        }
+      }
+      applyAspect();
+      wake();
+    }
+    els.miniToggle.addEventListener('click', () => setMini(true));
+    els.expand.addEventListener('click', () => setMini(false));
+    els.closeBtn.addEventListener('click', () => { video.pause(); setMini(false); });
+    // Dragging the small window: a movement of more than four pixels moves
+    // it; a plain click still plays and pauses
+    let drag = null;
+    stage.addEventListener('pointerdown', (e) => {
+      if (!miniOn || e.button !== 0 || e.target.closest('.lvp-bar, .lvp-menu, .lvp-bigplay, .lvp-nativepill, .lvp-error')) return;
+      const r = wrap.getBoundingClientRect();
+      drag = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, moved: false };
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!drag.moved) {
+        if (Math.hypot(dx, dy) < 4) return;
+        drag.moved = true;
+        wrap.classList.add('lvp-dragging');
+        delete wrap.dataset.corner;
+      }
+      wrap.style.left = Math.max(0, Math.min(window.innerWidth - wrap.offsetWidth, drag.left + dx)) + 'px';
+      wrap.style.top = Math.max(0, Math.min(window.innerHeight - wrap.offsetHeight, drag.top + dy)) + 'px';
+    });
+    const endDrag = () => {
+      if (drag && drag.moved) justDragged = true;
+      drag = null;
+      wrap.classList.remove('lvp-dragging');
+    };
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+
+    // ---- v1.3.15 — the picture ----
+    // Brightness, contrast and colour are a filter on the film; turning by a
+    // quarter swaps the shape of the stage; mirroring flips it left to right.
+    function applyPicture() {
+      pic.bri = clampNum(pic.bri, 50, 150, 100);
+      pic.con = clampNum(pic.con, 50, 150, 100);
+      pic.sat = clampNum(pic.sat, 0, 200, 100);
+      pic.rot = ((Math.round(pic.rot / 90) * 90) % 360 + 360) % 360;
+      pic.mirror = !!pic.mirror;
+      video.style.filter = (pic.bri === 100 && pic.con === 100 && pic.sat === 100) ? '' :
+        'brightness(' + pic.bri + '%) contrast(' + pic.con + '%) saturate(' + pic.sat + '%)';
+      stage.classList.toggle('lvp-rot90', pic.rot === 90);
+      stage.classList.toggle('lvp-rot180', pic.rot === 180);
+      stage.classList.toggle('lvp-rot270', pic.rot === 270);
+      stage.classList.toggle('lvp-mirror', pic.mirror);
+      applyAspect();
+    }
+    // A film turned by a quarter takes the height of the stage as its width
+    // and the other way round; the numbers are kept current on every change
+    // of size (fullscreen, the mini window, a narrower window)
+    function fitRotated() {
+      if (pic.rot % 180 === 0) { video.style.width = ''; video.style.height = ''; return; }
+      const w = stage.clientWidth, h = stage.clientHeight;
+      if (!w || !h) return;
+      video.style.width = h + 'px';
+      video.style.height = w + 'px';
+    }
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (pic.rot % 180) fitRotated(); }).observe(stage);
+
+    // ---- v1.3.15 — frame capture ----
+    function captureFrame(copy) {
+      if (!video.videoWidth) { toast('There is no frame to capture yet', '📷'); return; }
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth;
+      c.height = video.videoHeight;
+      try { c.getContext('2d').drawImage(video, 0, 0); }
+      catch (e) { toast('This video does not allow frame capture', '📷'); return; }
+      const page = state.pages.find((pg) => pg.id === state.currentPageId);
+      const name = ((page && page.title ? page.title : 'Lumen') + ' ' + fmtTime(video.currentTime))
+        .replace(/:/g, '-').replace(/[^\w\- ]+/g, '').trim().replace(/ +/g, '-');
+      const saveFile = (instead) => {
+        const url = URL.createObjectURL(instead.blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name + '.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+        toast(instead.ofClipboard ? 'The clipboard did not take the image — the frame was saved as a PNG file instead' : 'Frame saved as a PNG file', '📷');
+      };
+      try {
+        c.toBlob((blob) => {
+          if (!blob) { toast('This video does not allow frame capture', '📷'); return; }
+          if (!copy) { saveFile({ blob }); return; }
+          // Copying goes through the clipboard, which a browser may refuse
+          // (or leave waiting): the frame is saved as a file instead of
+          // being lost
+          const write = (navigator.clipboard && window.ClipboardItem)
+            ? navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })])
+            : Promise.reject(new Error('no clipboard images here'));
+          Promise.race([write, new Promise((_, no) => setTimeout(() => no(new Error('clipboard slow')), 1500))])
+            .then(() => toast('Frame copied — paste it where you want it', '📷'))
+            .catch(() => saveFile({ blob, ofClipboard: true }));
+        }, 'image/png');
+      } catch (e) { toast('This video does not allow frame capture', '📷'); }
+    }
+    // a number inside its range (the default when the saved value is not one)
+    function clampNum(v, lo, hi, d) { return (typeof v === 'number' && isFinite(v)) ? Math.max(lo, Math.min(hi, v)) : d; }
+
+    // ---- v1.3.15 — the info panel ----
+    let statsTimer = 0;
+    function updStats() {
+      if (!stage.isConnected) { setStats(false); return; }
+      let end = 0;
+      try { for (let i = 0; i < video.buffered.length; i++) end = Math.max(end, video.buffered.end(i)); } catch (e) {}
+      const buf = (isFinite(video.duration) && video.duration > 0) ? Math.round(end / video.duration * 100) : 0;
+      let frames = '';
+      try {
+        const q = video.getVideoPlaybackQuality();
+        frames = '  ·  ' + q.totalVideoFrames + ' frames' + (q.droppedVideoFrames ? ' (' + q.droppedVideoFrames + ' dropped)' : '');
+      } catch (e) {}
+      const src = video.currentSrc || '';
+      const kind = src.startsWith('data:') ? 'embedded in the page' : src.startsWith('blob:') ? 'in memory' : src.startsWith('http') ? 'the web' : 'a local file';
+      els.stats.textContent =
+        video.videoWidth + ' × ' + video.videoHeight + '   shown ' + stage.clientWidth + ' × ' + stage.clientHeight + '\n' +
+        fmtTime(video.currentTime) + ' / ' + fmtTime(video.duration) + '   ·   ' + video.playbackRate + '×   ·   ' +
+        (video.muted ? 'muted' : Math.round(video.volume * 100) + '%') + '\n' +
+        'buffer ' + buf + '%' + frames + '\n' +
+        'source: ' + kind +
+        (abB !== null ? '\nA–B  ' + fmtTime(abA) + ' – ' + fmtTime(abB) : '') +
+        (marks.length ? '\nbookmarks  ' + marks.length : '');
+    }
+    function setStats(on) {
+      statsOn = on;
+      els.stats.hidden = !on;
+      if (statsTimer) { clearInterval(statsTimer); statsTimer = 0; }
+      if (on) { updStats(); statsTimer = setInterval(updStats, 500); }
+    }
+
     // ---- fullscreen & PiP ----
     const toggleFS = () => {
       if (document.fullscreenElement) document.exitFullscreen();
@@ -1507,9 +1962,19 @@ const Lumen = (() => {
 
     // ---- settings menu ----
     let menuOpen = false;
+    // On a wide stage the menu has two columns (playback on the left, the
+    // picture, the frame, the bookmarks and the info on the right); on a
+    // small one they follow each other and the menu scrolls inside the player
     function renderMenu() {
       const rates = [0.5, 0.75, 1, 1.25, 1.5, 2];
-      menu.innerHTML =
+      const wide = !miniOn && stage.clientWidth >= 560;
+      menu.classList.toggle('wide', wide);
+      const sec = (extra, inner) => '<div class="lvp-msec ' + extra + '">' + inner + '</div>';
+      const picRow = (key, label, min, max) =>
+        '<label class="lvp-menu-row lvp-pic"><span class="lvp-mlab">' + label + '</span>' +
+          '<input type="range" class="lvp-mslider lvp-mpic" data-pic="' + key + '" min="' + min + '" max="' + max + '" step="5" value="' + pic[key] + '" aria-label="' + label + '">' +
+          '<span class="lvp-mval2">' + pic[key] + '%</span></label>';
+      const colA =
         '<div class="lvp-menu-title">Speed</div>' +
         '<div class="lvp-menu-row">' + rates.map(r =>
           '<button type="button" class="lvp-mrate' + (video.playbackRate === r ? ' on' : '') + '" data-r="' + r + '">' + r + '×</button>').join('') + '</div>' +
@@ -1531,11 +1996,36 @@ const Lumen = (() => {
           '<button type="button" class="lvp-mrate lvp-mstep" data-d="1">next ▶|</button>' +
           '<span class="lvp-mhint">also , and . keys</span>' +
         '</div>';
+      const colB =
+        '<div class="lvp-menu-title">Picture</div>' +
+        picRow('bri', 'Brightness', 50, 150) + picRow('con', 'Contrast', 50, 150) + picRow('sat', 'Colour', 0, 200) +
+        '<div class="lvp-menu-row">' +
+          '<button type="button" class="lvp-mrate lvp-mrot" title="Turn the picture by a quarter turn">↻ ' + pic.rot + '°</button>' +
+          '<button type="button" class="lvp-mrate lvp-mmirror"' + (pic.mirror ? ' aria-pressed="true"' : '') + '>⇔ Mirror</button>' +
+          '<button type="button" class="lvp-mrate lvp-mreset">Reset</button>' +
+        '</div>' +
+        '<div class="lvp-menu-title">This frame</div>' +
+        '<div class="lvp-menu-row">' +
+          '<button type="button" class="lvp-mrate lvp-mcopy" title="Copy the frame shown (C)">Copy frame</button>' +
+          '<button type="button" class="lvp-mrate lvp-msave" title="Save the frame shown as a PNG file">Save PNG</button>' +
+        '</div>' +
+        '<div class="lvp-menu-title">Bookmarks</div>' +
+        (marks.length
+          ? '<div class="lvp-marks-list">' + marks.map((t) =>
+              '<div class="lvp-mk"><button type="button" class="lvp-mrate lvp-mmark" data-t="' + t + '">' + fmtTime(t) + '</button>' +
+              '<button type="button" class="lvp-mrate lvp-mkdel" data-t="' + t + '" title="Remove this bookmark" aria-label="Remove the bookmark at ' + fmtTime(t) + '">×</button></div>').join('') + '</div>'
+          : '<div class="lvp-marks-empty">None yet — press B at a moment you want to find again.</div>') +
+        '<div class="lvp-menu-title">Window</div>' +
+        '<div class="lvp-menu-row">' +
+          '<label class="lvp-mlabel"><input type="checkbox" class="lvp-mstats"' + (statsOn ? ' checked' : '') + '> Info</label>' +
+          '<button type="button" class="lvp-mrate lvp-mmini"' + (miniOn ? ' aria-pressed="true"' : '') + '>▭ Mini player</button>' +
+        '</div>';
+      menu.innerHTML = sec('lvp-only-full', colA) + sec('', colB);
       // wire
       menu.querySelectorAll('.lvp-mrate[data-r]').forEach(b => b.addEventListener('click', () => {
-        video.playbackRate = +b.dataset.r; renderMenu();
+        video.playbackRate = +b.dataset.r; flash(b.dataset.r + '×'); renderMenu();
       }));
-      const slider = menu.querySelector('.lvp-mslider');
+      const slider = menu.querySelector('.lvp-scale-row .lvp-mslider');
       slider.addEventListener('input', () => { scale = +slider.value; applySize(); menu.querySelector('.lvp-mval').textContent = scale + '%'; });
       menu.querySelectorAll('.lvp-mscale').forEach(b => b.addEventListener('click', () => {
         scale = b.dataset.s === '100' ? 100 : scale + (+b.dataset.s);
@@ -1547,6 +2037,34 @@ const Lumen = (() => {
         video.pause();
         video.currentTime = Math.max(0, video.currentTime + (+b.dataset.d) / 30);
       }));
+      // the picture
+      menu.querySelectorAll('.lvp-mpic').forEach(b => b.addEventListener('input', () => {
+        pic[b.dataset.pic] = +b.value;
+        applyPicture(); persist();
+        b.nextElementSibling.textContent = b.value + '%';
+      }));
+      menu.querySelector('.lvp-mrot').addEventListener('click', () => {
+        pic.rot = (pic.rot + 90) % 360; applyPicture(); persist(); renderMenu(); flash('Turned ' + pic.rot + '°');
+      });
+      menu.querySelector('.lvp-mmirror').addEventListener('click', () => {
+        pic.mirror = !pic.mirror; applyPicture(); persist(); renderMenu(); flash(pic.mirror ? 'Mirror on' : 'Mirror off');
+      });
+      menu.querySelector('.lvp-mreset').addEventListener('click', () => {
+        Object.assign(pic, { bri: 100, con: 100, sat: 100, rot: 0, mirror: false });
+        applyPicture(); persist(); renderMenu(); flash('Picture reset');
+      });
+      // the frame
+      menu.querySelector('.lvp-mcopy').addEventListener('click', () => captureFrame(true));
+      menu.querySelector('.lvp-msave').addEventListener('click', () => captureFrame(false));
+      // the bookmarks
+      menu.querySelectorAll('.lvp-mmark').forEach(b => b.addEventListener('click', () => { video.currentTime = +b.dataset.t; flash('⚑  ' + fmtTime(+b.dataset.t)); }));
+      menu.querySelectorAll('.lvp-mkdel').forEach(b => b.addEventListener('click', () => {
+        marks = marks.filter((t) => t !== +b.dataset.t);
+        persist(); drawMarks(); renderMenu();
+      }));
+      // the window
+      menu.querySelector('.lvp-mstats').addEventListener('change', (e) => setStats(e.target.checked));
+      menu.querySelector('.lvp-mmini').addEventListener('click', () => setMini(true));
     }
     els.settings.addEventListener('click', () => {
       menuOpen = !menuOpen;
@@ -1582,11 +2100,13 @@ const Lumen = (() => {
       if (e.code === 'Space' || k === 'k') { if (video.paused) video.play().catch(() => {}); else video.pause(); }
       else if (k === 'j') video.currentTime = Math.max(0, video.currentTime - 10);
       else if (k === 'l') video.currentTime += 10;
+      else if (e.shiftKey && e.key === 'ArrowLeft') jumpMark(-1);
+      else if (e.shiftKey && e.key === 'ArrowRight') jumpMark(1);
       else if (e.key === 'ArrowLeft') video.currentTime = Math.max(0, video.currentTime - 5);
       else if (e.key === 'ArrowRight') video.currentTime += 5;
-      else if (e.key === 'ArrowUp') { video.volume = Math.min(1, video.volume + .1); video.muted = false; }
-      else if (e.key === 'ArrowDown') video.volume = Math.max(0, video.volume - .1);
-      else if (k === 'm') video.muted = !video.muted;
+      else if (e.key === 'ArrowUp') { video.volume = Math.min(1, video.volume + .1); video.muted = false; flash('Volume ' + Math.round(video.volume * 100) + '%'); }
+      else if (e.key === 'ArrowDown') { video.volume = Math.max(0, video.volume - .1); flash('Volume ' + Math.round(video.volume * 100) + '%'); }
+      else if (k === 'm') { video.muted = !video.muted; flash(video.muted ? 'Muted' : 'Sound on'); }
       else if (k === 'f') toggleFS();
       else if (k === 'p' && pipOK) {
         (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {});
@@ -1596,7 +2116,19 @@ const Lumen = (() => {
       else if (e.key === '.') { video.pause(); video.currentTime += 1 / 30; }
       else if (e.key === '+' || e.key === '=') { scale += 10; applyScaleFromKeys(); }
       else if (e.key === '-') { scale -= 10; applyScaleFromKeys(); }
-      else if (/^[0-9]$/.test(e.key) && isFinite(video.duration)) { video.currentTime = video.duration * (+e.key / 10); }
+      else if (/^[0-9]$/.test(e.key) && isFinite(video.duration)) { video.currentTime = video.duration * (+e.key / 10); flash(fmtTime(video.currentTime)); }
+      // v1.3.15
+      else if (k === 'a') setAB();
+      else if (k === 'b') toggleMark();
+      else if (k === 'c') captureFrame(true);
+      else if (k === 'i') { setStats(!statsOn); if (menuOpen) renderMenu(); }
+      // Esc closes the menu first, then leaves the mini window; with neither
+      // open the key goes on to the page (it closes the top dialog there)
+      else if (e.key === 'Escape') {
+        if (menuOpen) { menuOpen = false; menu.hidden = true; }
+        else if (miniOn) setMini(false);
+        else used = false;
+      }
       else used = false;
       if (used) { e.preventDefault(); e.stopPropagation(); }
     });
@@ -2464,6 +2996,7 @@ const Lumen = (() => {
     const total = contentEl.scrollHeight - contentEl.clientHeight;
     const pct = total > 0 ? Math.min(100, Math.round((contentEl.scrollTop / total) * 100)) : 100;
     $('#statusProgressBar').style.width = pct + '%';
+    if (typeof dsUpdateProgress === 'function') dsUpdateProgress(pct);
     const pctLabel = $('#statusProgress');
     if (pctLabel) pctLabel.textContent = pct + '%';
     const headings = $$('#page .markdown h2, #page .markdown h3, #page .markdown h4');
@@ -2497,10 +3030,12 @@ const Lumen = (() => {
       sections[s].push(p);
     });
 
-    let html = '';
+    // v1.3.15 — both blocks are parts of the design ("side.bookmarks", "side.nav");
+    // the two slots take the parts added in Design mode
+    let html = '<div class="ds-slot" data-slot="sidebar.head">';
     // Bookmarks section
     if (state.bookmarks.length) {
-      html += `<div class="sidebar-section">
+      html += `<div class="sidebar-section" data-part="side.bookmarks">
         <div class="sidebar-section-title"><span>★ Bookmarks</span><span class="count">${state.bookmarks.length}</span></div>`;
       state.bookmarks.forEach(id => {
         const p = state.pages.find(x => x.id === id);
@@ -2510,6 +3045,7 @@ const Lumen = (() => {
     }
 
     // Sections
+    html += '<div class="ds-nav" data-part="side.nav">';
     Object.entries(sections).forEach(([section, pages]) => {
       html += `<div class="sidebar-section">
         <div class="sidebar-section-title"><span>${escapeHtml(section)}</span><span class="count">${pages.length}</span></div>`;
@@ -2517,7 +3053,9 @@ const Lumen = (() => {
       html += `</div>`;
     });
 
+    html += '</div></div><div class="ds-slot" data-slot="sidebar.foot"></div>';
     sidebar.innerHTML = html;
+    mountDesign();
 
     // Keep the current page in view in a long list, and keep keyboard focus on it
     const active = sidebar.querySelector('.nav-item.active');
@@ -2642,6 +3180,7 @@ const Lumen = (() => {
     const prev = state.prevVisit;
     $('#statusLastVisited').textContent = prev ? `Last visited ${timeAgo(prev)}` : '';
     $('#statusVisitedWrap').style.display = prev ? '' : 'none';
+    mountDesign();
   }
 
   function timeAgo(ts) {
@@ -2935,7 +3474,7 @@ const Lumen = (() => {
   }
 
   function exportJSON() {
-    const data = { pages: state.pages, bookmarks: state.bookmarks, annotations: state.annotations, doc: state.doc, fileStore: fileStore, version: 1, exportedAt: new Date().toISOString() };
+    const data = { pages: state.pages, bookmarks: state.bookmarks, annotations: state.annotations, design: state.design || null, doc: state.doc, fileStore: fileStore, version: 1, exportedAt: new Date().toISOString() };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -2961,11 +3500,16 @@ const Lumen = (() => {
     const clone = document.documentElement.cloneNode(true);
     // remove dynamic nodes that will be re-created at boot
     clone.querySelectorAll('#fileProgressOverlay, #lumenCustomCss, style[data-lumen-lib-css], script[data-lumen-lib]').forEach(n => n.remove());
+    // v1.3.15 — Design mode leaves its panel, the brightness veil, its popover, the outline and the device preview behind;
+    // the parts it created are rebuilt on boot, and a part switched off by the design is switched on again there
+    clone.querySelectorAll('#dsPanel, #dsBright, #dsPop, #dsHighlight, #dsPreview, [data-ds-dyn]').forEach(n => n.remove());
+    clone.querySelectorAll('[data-ds-off]').forEach(n => n.removeAttribute('data-ds-off'));
     // Runtime custom properties (font size, density, accent) are re-applied on boot
     clone.removeAttribute('style');
     // reset body state classes
     const cloneBody = clone.querySelector('body');
     if (cloneBody) cloneBody.removeAttribute('class');
+    if (cloneBody) ['data-ds-area-topbar', 'data-ds-area-sidebar', 'data-ds-area-pagehead', 'data-ds-area-pagefoot', 'data-ds-area-status', 'data-ds-area-float', 'data-ds-area-toc', 'data-ds-font', 'data-ds-header'].forEach(a => cloneBody.removeAttribute(a));
     // reset overlays + loading screen
     clone.querySelectorAll('.modal-overlay, .cmd-overlay, .grid-view, .editor-overlay, .zoom-overlay, .search-results, .editor-drophint, .more-menu')
       .forEach(el => el.classList.remove('open'));
@@ -3001,6 +3545,8 @@ const Lumen = (() => {
       tags: p.tags || [],
       dir: p.dir || state.settings.dir,
       layout: p.layout,
+      createdAt: p.createdAt || 0,
+      updatedAt: p.updatedAt || 0,
       content: p.content || '',
     }));
     const docMeta = { ...state.doc };
@@ -3026,6 +3572,7 @@ const Lumen = (() => {
     const docMetaJson = safe(JSON.stringify(docMeta, null, 2));
     const settingsJson = safe(JSON.stringify(settingsToEmbed, null, 2));
     const fileStoreJson = safe(JSON.stringify(fileStoreToEmbed, null, 2));
+    const designJson = safe(JSON.stringify(state.design || null, null, 2));
 
     // Build replacement script block. Split the closing tag so the HTML parser
     // does not prematurely close our own script.
@@ -3035,6 +3582,7 @@ const Lumen = (() => {
       + 'window.__LUMEN_DOC_META__ = ' + docMetaJson + ';\n'
       + 'window.__LUMEN_DEFAULT_SETTINGS__ = ' + settingsJson + ';\n'
       + 'window.__LUMEN_FILE_STORE__ = ' + fileStoreJson + ';\n'
+      + 'window.__LUMEN_DESIGN__ = ' + designJson + ';\n'
       + '</scr' + 'ipt>';
 
     // 3) Replace the documentation content block (handles both original and previously-exported markers)
@@ -3119,6 +3667,8 @@ const Lumen = (() => {
       tags: [],
       dir: state.settings.dir,
       layout: 'cover',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
       content: '> ' + (desc || 'Welcome to your new documentation.') + '\n\n'
         + 'This is the cover page. Edit it with the pencil icon, or delete it and start fresh.\n\n'
         + '## Get started\n\n'
@@ -3211,6 +3761,8 @@ const Lumen = (() => {
           icon: meta.icon || '📄',
           tags: meta.tags ? meta.tags.split(',').map(s => s.trim()).filter(Boolean) : [],
           dir: meta.dir || state.settings.dir,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
           content: body,
         });
       }
@@ -4039,7 +4591,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
 
   // "Dirty" means the form differs from what is stored — closing asks first.
   let editorBaseline = '';
-  const editorSignature = () => JSON.stringify([$('#editorIcon').value, $('#editorTitle').value, $('#editorSection').value, $('#editorText').value]);
+  const editorSignature = () => JSON.stringify([$('#editorIcon').value, $('#editorTitle').value, $('#editorSection').value, $('#editorText').value, $('#editorCreated').value, $('#editorUpdated').value]);
   const editorIsDirty = () => $('#editorOverlay').classList.contains('is-dirty');
   function refreshEditorDirty() {
     const dirty = editorSignature() !== editorBaseline;
@@ -4083,15 +4635,16 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     menu.style.left = (left - overlayRect.left) + 'px';
   }
 
-  function openEditor(pageId) {
+  function openEditor(pageId, force) {
     if (state.settings.viewMode) { toast('Viewer mode is on — press V to enable editing', '🔒'); return; }
+    if (designIsOpen()) closeDesign();   // the editor takes the whole window
     const overlay = $('#editorOverlay');
     if (overlay.classList.contains('open')) {
       if ((editingPageId || null) === (pageId || null)) { $('#editorText').focus(); return; }
       // Never silently drop edits when another page is opened from a shortcut or the palette
-      if (editorIsDirty()) {
+      if (!force && editorIsDirty()) {
         confirmDiscardEdits('The changes to this page are not saved yet. Open another page and lose them?')
-          .then((ok) => { if (ok) openEditor(pageId); });
+          .then((ok) => { if (ok) openEditor(pageId, true); });
         return;
       }
     }
@@ -4100,6 +4653,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     $('#editorTitle').value = page ? page.title : '';
     $('#editorIcon').value = page ? (page.icon || '📄') : '📄';
     $('#editorSection').value = page ? (page.section || '') : '';
+    fillEditorDates(page);
     $('#editorText').value = page ? (page.content || '') : '# New Page\n\nStart writing markdown…\n';
     $('#editorDelete').style.display = page ? 'inline-flex' : 'none';
     // The section field suggests the sections already in use
@@ -4120,7 +4674,8 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
         ensureKatexLoaded().then(updateEditorPreview);
       }
     }, 200);
-    setTimeout(() => $('#editorTitle').focus(), 50);
+    // Unless the pointer already opened a toolbar panel, which takes the focus itself
+    setTimeout(() => { if (!$('#insertGallery').classList.contains('open')) $('#editorTitle').focus(); }, 50);
   }
   function closeEditor(force) {
     // Without `force`, unsaved edits are confirmed first
@@ -4129,6 +4684,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     overlay.classList.remove('open', 'is-dirty');
     $('#pageLinkDropdown').classList.remove('open');
     $('#aiMenu').classList.remove('open');
+    closeInsertGallery(false);
     editingPageId = null;
     document.body.classList.remove('editor-show-preview');
     restoreFocus(overlay);
@@ -4572,6 +5128,8 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       editingPageId = id;
       isNew = true;
     }
+    // v1.3.15 — the release and update dates typed in the editor bar
+    { const savedPage = state.pages.find(x => x.id === editingPageId); if (savedPage) applyEditorDates(savedPage, isNew); }
     buildSearchIndex();
     save();
     renderSidebar();
@@ -5450,568 +6008,15 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     const el = $('#statusNet');
     if (!el) return;
     const online = navigator.onLine;
-    el.textContent = online ? 'Online' : 'Offline · cached libs';
+    // The libraries and fonts travel inside this file, so "offline" only
+    // means no network — nothing is missing or cached from an earlier visit.
+    el.textContent = online ? 'Online' : 'Offline';
     el.classList.toggle('net-offline', !online);
     el.classList.toggle('net-online', online);
   }
 
-  // -------- GitHub publish + update system --------
-  // Three jobs, one set of settings (state.settings.sync):
-  //   publishToGitHub() — the one-click install: check the token, create the
-  //     repository when it is missing, upload the standalone page (index.html),
-  //     the data file (lumen-data.json) and .nojekyll, then switch on Pages.
-  //   pushToGitHubQuiet() — saving pushes: after Ctrl+S in the editor or
-  //     closing Settings, re-publish the current content (creating the
-  //     repository too) and refresh the github.io site — no dialogs.
-  //   checkForUpdates() — pull a newer lumen-data.json (or an exported .html /
-  //     .md file) from the repository and apply it locally.
-  // The token lives in this browser's localStorage only and is removed from
-  // every export (see exportSingleHTMLCore).
-  const PUBLISH_FILE = 'lumen-data.json';
-  const PAGES_POLL_MS = 4000;
-  const PAGES_POLL_TRIES = 12;
-
-  // Content signature of a documentation: a hash over the page text. (The
-  // older length-based one could not tell two equally long edits apart and
-  // treated every re-publish as a change.)
-  function hashString(s) {
-    let h1 = 0x811c9dc5, h2 = 0x9dc5811c;
-    for (let i = 0; i < s.length; i++) {
-      const c = s.charCodeAt(i);
-      h1 = Math.imul(h1 ^ c, 0x01000193);
-      h2 = Math.imul(h2 ^ c, 0x5bd1e995);
-      h2 ^= h2 >>> 15;
-    }
-    return (h1 >>> 0).toString(36) + '-' + (h2 >>> 0).toString(36);
-  }
-
-  function syncSignature(data) {
-    if (!data) return { pages: '', doc: '' };
-    return {
-      pages: hashString(JSON.stringify((data.pages || []).map(pg => [pg.id, pg.title || '', pg.content || '']))),
-      doc: (data.doc && data.doc.version) || '',
-    };
-  }
-
-  // Plain-language text for a GitHub API error. The token is never part of it.
-  function ghErrorText(status, j) {
-    const detail = [j && j.message].concat(((j && j.errors) || []).map(e => e && e.message)).filter(Boolean).join(' - ');
-    if (status === 401) return 'GitHub rejected the token - it is incomplete, expired or revoked. Paste it again.';
-    if (status === 403 && /rate limit/i.test(detail)) return 'GitHub rate limit reached - try again in a few minutes.';
-    if (status === 403 && /not accessible|permission/i.test(detail)) return 'The token is missing a permission for this step. On GitHub, edit the token: repository permissions "Contents" and "Pages" (read & write), account permission "Repository creation".';
-    if (status === 403) return 'GitHub refused the request' + (detail ? ' (' + detail + ')' : '') + '.';
-    if (status === 404) return 'Not found on GitHub.';
-    if (status === 409) return 'The repository changed at the same moment - publish again.';
-    if (status === 422) return 'GitHub could not accept that' + (detail ? ': ' + detail : '') + '.';
-    return 'GitHub API responded ' + status + (detail ? ' (' + detail + ')' : '') + '.';
-  }
-
-  // One call to the GitHub REST API. Throws an Error whose message is already
-  // readable and carries the HTTP status as .status (so callers can branch on 404).
-  async function ghApi(cfg, method, path, body) {
-    const headers = { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    let r;
-    try {
-      r = await fetch('https://api.github.com' + path, {
-        method, headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-      });
-    } catch (e) {
-      throw new Error('Cannot reach api.github.com - check the connection (offline, or a content blocker is stopping it).');
-    }
-    let j = {};
-    try { j = await r.json(); } catch (e) { j = {}; }
-    if (!r.ok) {
-      const err = new Error(ghErrorText(r.status, j));
-      err.status = r.status;
-      throw err;
-    }
-    return j;
-  }
-
-  const encodeGitPath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
-
-  // File text through the API. The raw media type works up to 100 MB; the JSON
-  // form of the same call returns an empty content for files over 1 MB.
-  async function ghRawFile(cfg, repo, path, branch) {
-    const url = 'https://api.github.com/repos/' + repo + '/contents/' + encodeGitPath(path) + '?ref=' + encodeURIComponent(branch);
-    let r;
-    try {
-      r = await fetch(url, { headers: { Authorization: 'Bearer ' + cfg.token, Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' } });
-    } catch (e) {
-      throw new Error('Cannot reach api.github.com - check the connection (offline, or a content blocker is stopping it).');
-    }
-    if (!r.ok) {
-      let j = {};
-      try { j = await r.json(); } catch (e) { j = {}; }
-      const err = new Error(ghErrorText(r.status, j));
-      err.status = r.status;
-      throw err;
-    }
-    return r.text();
-  }
-
-  function defaultRepoName() {
-    const base = slugify(state.doc.name || '');
-    return (/docs$/.test(base) ? base : base + '-docs') || 'lumen-docs';
-  }
-
-  // "name" (or empty) means "under the account the token belongs to";
-  // "owner/name" is kept as typed.
-  function normalizeRepoName(cfg, login) {
-    const typed = String(cfg.repo || '').trim().replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '');
-    const clean = (s) => s.replace(/^\/+|\/+$/g, '');
-    if (!typed) return login ? { owner: login, name: defaultRepoName() } : null;
-    const slash = typed.indexOf('/');
-    if (slash < 0) return login ? { owner: login, name: typed } : null;
-    return { owner: clean(typed.slice(0, slash)), name: clean(typed.slice(slash + 1)) };
-  }
-
-  // Where GitHub Pages serves a repository: owner.github.io/<repo>/, or just
-  // owner.github.io/ for the special repository named owner.github.io.
-  function pagesSiteUrl(owner, name) {
-    const o = owner.toLowerCase();
-    const userSite = name.toLowerCase() === o + '.github.io';
-    return 'https://' + o + '.github.io/' + (userSite ? '' : name + '/');
-  }
-
-  // UTF-8 text -> base64 without building one huge argument list
-  function base64Utf8(text) {
-    const bytes = new TextEncoder().encode(text);
-    let bin = '';
-    const STEP = 0x8000;
-    for (let i = 0; i < bytes.length; i += STEP) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + STEP));
-    return btoa(bin);
-  }
-
-  async function fetchRemoteDoc(cfg) {
-    const path = (cfg.path || PUBLISH_FILE).replace(/^\/+/, '');
-    const branch = cfg.branch || 'main';
-    let text;
-    if (cfg.token) {
-      text = await ghRawFile(cfg, cfg.repo, path, branch);
-    } else {
-      let r;
-      try {
-        r = await fetch(`https://raw.githubusercontent.com/${cfg.repo}/${branch}/${encodeGitPath(path)}?t=${Date.now()}`);
-      } catch (e) {
-        throw new Error('Cannot reach raw.githubusercontent.com - check the connection.');
-      }
-      if (!r.ok) {
-        const err = new Error('Not found on GitHub.');
-        err.status = r.status;
-        throw err;
-      }
-      text = await r.text();
-    }
-    // Parse by file type
-    if (/\.json$/i.test(path)) {
-      let data;
-      try { data = JSON.parse(text); } catch (e) { throw new Error('The file on GitHub is not valid JSON.'); }
-      if (!data.pages) throw new Error('JSON has no pages array (use a Lumen JSON export)');
-      return data;
-    }
-    if (/\.html?$/i.test(path)) {
-      const m = text.match(/window\.__LUMEN_DEFAULT_PAGES__\s*=\s*(\[[\s\S]*?\n\]);/);
-      if (!m) throw new Error('No embedded pages found in that HTML (export it from Lumen first)');
-      return { pages: JSON.parse(m[1]) };
-    }
-    if (/\.md$/i.test(path)) {
-      const title = path.split('/').pop().replace(/\.md$/i, '');
-      return { pages: [{ id: slugify(title), title, section: 'Synced', icon: '📄', tags: [], dir: state.settings.dir, content: text }] };
-    }
-    throw new Error('Unsupported file type - use .json, .html, or .md');
-  }
-
-  function applyRemoteDoc(data) {
-    snapshot('Before applying remote update');
-    state.pages = data.pages;
-    if (data.doc) state.doc = { ...state.doc, ...data.doc };
-    if (data.bookmarks) state.bookmarks = data.bookmarks;
-    if (data.fileStore) {
-      Object.keys(fileStore).forEach(k => delete fileStore[k]);
-      Object.assign(fileStore, data.fileStore);
-      persistFileStore();
-    }
-    applyDocSettings();
-    buildSearchIndex();
-    save();
-    renderSidebar();
-    go(state.pages[0] ? state.pages[0].id : null);
-    updateStorageStats();
-  }
-
-  // GitHub messages are written to the status line inside the settings panel. A
-  // toast on top of that panel would cover the very text it repeats (worst on a
-  // phone), so it is only shown while the panel is closed.
-  function notifyOutsideSettings(msg, icon) {
-    const sm = $('#settingsModal');
-    if (!sm || !sm.classList.contains('open')) toast(msg, icon);
-  }
-
-  async function checkForUpdates(interactive = true) {
-    const cfg = state.settings.sync || {};
-    const statusEl = $('#syncStatus');
-    const say = (t) => { if (statusEl) { statusEl.textContent = t; statusEl.className = 'setting-hint'; } };
-    if (!cfg.repo && !cfg.token) {
-      if (interactive) {
-        say('Nothing is published yet. Paste a GitHub token and click "Publish to GitHub" - it creates the repository, uploads this documentation and switches on GitHub Pages.');
-        openModal('settingsModal');
-        // open the panel at the explanation, not at its top
-        if (statusEl && statusEl.scrollIntoView) statusEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      }
-      return;
-    }
-    say('Checking ' + (cfg.repo || 'GitHub') + '…');
-    try {
-      // A name typed without an owner belongs to the token's account
-      let repo = cfg.repo;
-      if (cfg.token && repo && !repo.includes('/')) {
-        try { repo = (await ghApi(cfg, 'GET', '/user')).login + '/' + repo; } catch (e) { /* keep the name as typed */ }
-      }
-      const data = await fetchRemoteDoc({ ...cfg, repo });
-      const remoteSig = syncSignature(data);
-      const localSig = syncSignature({ pages: state.pages, doc: state.doc });
-      // A data file carries the doc version; an exported .html / .md only has pages
-      const same = remoteSig.pages === localSig.pages && (!data.doc || remoteSig.doc === localSig.doc);
-      if (same) {
-        say('✓ Up to date (' + new Date().toLocaleTimeString() + ')');
-        if (interactive && !statusEl) toast('You are up to date', '✓');
-      } else if (interactive) {
-        const apply = await uiConfirm({
-          title: 'Apply the updated documentation?',
-          message: `A newer version is available on GitHub (${(data.pages || []).length} pages). It replaces the current pages. Your current state is snapshotted first.`,
-          okLabel: 'Apply update',
-        });
-        if (apply) {
-          applyRemoteDoc(data);
-          say('✓ Updated ' + new Date().toLocaleTimeString());
-          toast('Documentation updated from GitHub', '⬇');
-        }
-      } else {
-        say('Update available - ' + (data.pages || []).length + ' pages on ' + (cfg.repo || 'GitHub'));
-        toast('Update available - Settings > Publish & Sync > Check for updates', '⬇');
-      }
-    } catch (e) {
-      if (e.status === 404) {
-        // Nothing there (yet) - or the token cannot see it. Offer the publish flow.
-        if (interactive && cfg.token) {
-          const go = await uiConfirm({
-            title: 'Publish to GitHub?',
-            message: (cfg.repo || 'That repository') + ' has no ' + (cfg.path || PUBLISH_FILE) + ' yet (or the token cannot see it). Publish this documentation there now? Lumen creates the repository, uploads the site and switches on GitHub Pages.',
-            okLabel: 'Publish',
-          });
-          if (go) return publishToGitHub();
-          say('Cancelled - nothing was published.');
-          return;
-        }
-        const msg = cfg.token
-          ? 'Nothing found for ' + (cfg.repo ? cfg.repo + ' on GitHub' : 'that repository') + ' - check the name, or the token has no access to it (add the repository under "Repository access" in the token settings).'
-          : 'Nothing is published at ' + (cfg.repo ? cfg.repo : 'GitHub') + ' yet. Paste a GitHub token and click "Publish to GitHub" to put it there.';
-        say('⚠ ' + msg);
-        if (interactive) notifyOutsideSettings('Update check failed: ' + escapeHtml(msg), '⚠');
-        return;
-      }
-      say('⚠ ' + e.message);
-      if (interactive) notifyOutsideSettings('Update check failed: ' + escapeHtml(e.message), '⚠');
-    }
-  }
-
-  function showPublishResult(full, siteUrl, siteNote) {
-    const el = $('#syncResult');
-    if (!el) return;
-    const repoUrl = 'https://github.com/' + full;
-    el.innerHTML = '<div class="sync-links">'
-      + '<a href="' + escapeHtml(repoUrl) + '" target="_blank" rel="noopener">' + escapeHtml(full) + ' ↗</a>'
-      + (siteUrl
-        ? '<a id="syncSiteLink" href="' + escapeHtml(siteUrl) + '" target="_blank" rel="noopener">Site: '
-          + escapeHtml(siteUrl.replace(/^https?:\/\//, '')) + ' <span class="sync-build">(building…)</span></a>'
-        : '')
-      + '</div>'
-      + (siteNote ? '<div class="setting-hint">' + escapeHtml(siteNote) + '</div>' : '');
-  }
-
-  // The first Pages build takes a minute or two: watch it so the site link can
-  // say when the site is really up.
-  async function watchPagesBuild(cfg, full) {
-    const link = $('#syncSiteLink');
-    if (!link) return;
-    for (let i = 0; i < PAGES_POLL_TRIES; i++) {
-      await new Promise(r => setTimeout(r, PAGES_POLL_MS));
-      if (!$('#syncSiteLink')) return;                 // panel was re-rendered
-      let site;
-      try { site = await ghApi(cfg, 'GET', '/repos/' + full + '/pages'); } catch (e) { return; }
-      const build = link.querySelector('.sync-build');
-      if (site.status === 'built' && build) {
-        build.textContent = 'live';
-        link.classList.add('is-live');
-        return;
-      }
-      if (site.status === 'errored' && build) {
-        build.textContent = 'build failed - see the Pages settings of the repository';
-        link.classList.add('is-errored');
-        return;
-      }
-    }
-    const build = link.querySelector('.sync-build');
-    if (build) build.textContent = 'may take a few minutes';
-  }
-
-  async function publishToGitHub() {
-    const cfg = state.settings.sync;
-    const statusEl = $('#syncStatus');
-    const resultEl = $('#syncResult');
-    const btn = $('#syncPublishBtn');
-    const say = (text, kind) => {
-      if (statusEl) { statusEl.textContent = text; statusEl.className = 'setting-hint' + (kind ? ' is-' + kind : ''); }
-    };
-    const notify = notifyOutsideSettings;
-    const fail = (e) => {
-      const msg = e && e.message ? e.message : String(e);
-      say('⚠ ' + msg, 'err');
-      notify('Publishing failed: ' + escapeHtml(msg), '⚠');
-    };
-
-    // Read the fields directly: a paste followed by a quick click must not wait
-    // for the debounced autosave.
-    const tokenEl = $('#syncToken');
-    if (tokenEl) cfg.token = tokenEl.value.trim();
-    const repoEl = $('#syncRepo');
-    if (repoEl) cfg.repo = repoEl.value.trim();
-    if (!cfg.token) {
-      say('Paste a GitHub token first - then one click creates the repository, uploads this documentation and switches on GitHub Pages.');
-      notifyOutsideSettings('Paste a GitHub token first', '⚙');
-      if (tokenEl) tokenEl.focus();
-      return;
-    }
-    if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
-    try {
-      // 1) The token -> the account it belongs to
-      say('1/4 Checking the token…');
-      const me = await ghApi(cfg, 'GET', '/user');
-      const parsed = normalizeRepoName(cfg, me.login);
-      if (!parsed || !parsed.name) throw new Error('Type a repository name (letters, digits, "-", "_" or ".").');
-      const owner = parsed.owner, name = parsed.name;
-      if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(name)) {
-        throw new Error('Repository names may only contain letters, digits, "-", "_" and "."');
-      }
-      const full = owner + '/' + name;
-      const api = '/repos/' + full;
-
-      // 2) Use the repository, or create it
-      let repo = null, created = false;
-      say('2/4 Opening ' + full + '…');
-      try { repo = await ghApi(cfg, 'GET', api); }
-      catch (e) { if (e.status !== 404) throw e; }
-      if (!repo) {
-        say('2/4 Creating ' + full + '…');
-        const payload = {
-          name,
-          description: state.doc.description || (state.doc.name || 'Documentation') + ' - published with Lumen',
-          private: !!cfg.private,
-          auto_init: false,
-        };
-        try {
-          repo = owner === me.login
-            ? await ghApi(cfg, 'POST', '/user/repos', payload)
-            : await ghApi(cfg, 'POST', '/orgs/' + owner + '/repos', payload);
-          created = true;
-        } catch (e) {
-          if (e.status === 422 && /already exists/i.test(e.message)) {
-            throw new Error(full + ' already exists, but this token cannot see it. On GitHub, edit the token and add the repository under "Repository access" - or type another name.');
-          }
-          if (e.status === 403 || e.status === 404) {
-            throw new Error('The token cannot create ' + full + '. On GitHub, edit the token and enable the account permission "Repository creation" (All repositories for a private one) - or create the repository yourself and publish again.');
-          }
-          throw e;
-        }
-      }
-      const branch = repo.default_branch || 'main';
-
-      // A repository that already holds other content: never replace a page
-      // that was not published by Lumen without asking.
-      if (!created) {
-        let names = [];
-        try {
-          const listing = await ghApi(cfg, 'GET', api + '/contents?ref=' + encodeURIComponent(branch));
-          names = Array.isArray(listing) ? listing.map(f => f.name) : [];
-        } catch (e) { if (e.status !== 404) throw e; }   // 404 = empty repository
-        if (names.includes('index.html') && !names.includes(PUBLISH_FILE)) {
-          const ok = await uiConfirm({
-            title: 'Replace the existing index.html?',
-            message: full + ' already has an index.html that was not published by Lumen. Publishing replaces it and adds lumen-data.json and .nojekyll - every other file is left alone.',
-            okLabel: 'Replace and publish',
-            danger: true,
-          });
-          if (!ok) { say('Cancelled - nothing was changed.'); return; }
-        }
-      }
-
-      // The published page records where it came from, so it can check for updates
-      Object.assign(cfg, { repo: full, branch, path: PUBLISH_FILE });
-      save();
-      if (repoEl) repoEl.value = full;
-
-      // 3) Upload the three files
-      const exportedAt = new Date().toISOString();
-      const html = exportSingleHTMLCore(true);
-      if (!html) throw new Error('Could not build the standalone page.');
-      const data = JSON.stringify({
-        pages: state.pages, bookmarks: state.bookmarks, annotations: state.annotations,
-        doc: state.doc, fileStore, version: 1, exportedAt,
-      }, null, 2);
-      const files = [
-        { path: 'index.html', text: html },
-        { path: PUBLISH_FILE, text: data },
-        { path: '.nojekyll', text: '\n' },   // serve the page as-is: no Jekyll build (one line feed, so the upload does not depend on how the API treats empty content)
-      ];
-      const message = (created ? 'Publish ' : 'Update ') + (state.doc.name || 'documentation') + ' with Lumen';
-      for (let i = 0; i < files.length; i++) {
-        say('3/4 Uploading ' + files[i].path + ' (' + (i + 1) + '/' + files.length + ')…');
-        const fileApi = api + '/contents/' + encodeGitPath(files[i].path);
-        let sha;
-        try { sha = (await ghApi(cfg, 'GET', fileApi + '?ref=' + encodeURIComponent(branch))).sha; }
-        catch (e) { if (e.status !== 404) throw e; }
-        await ghApi(cfg, 'PUT', fileApi, { message, content: base64Utf8(files[i].text), branch, ...(sha ? { sha } : {}) });
-      }
-
-      // 4) GitHub Pages
-      let site = null, siteNote = '';
-      if (cfg.pages) {
-        say('4/4 Switching on GitHub Pages…');
-        try {
-          try { site = await ghApi(cfg, 'GET', api + '/pages'); }
-          catch (e) { if (e.status !== 404) throw e; }
-          if (!site) site = await ghApi(cfg, 'POST', api + '/pages', { build_type: 'legacy', source: { branch, path: '/' } });
-        } catch (e) {
-          siteNote = 'The files are online, but GitHub Pages was not switched on'
-            + (e.status === 403 ? ' - the token needs the "Pages" permission (read & write).' : ' (' + e.message + ')')
-            + (repo.private ? ' Note: GitHub Pages on a private repository needs a paid GitHub plan.' : '')
-            + ' You can also enable it at github.com/' + full + '/settings/pages (source: ' + branch + ', folder /).';
-        }
-      }
-      // Link the site only when GitHub Pages is really on for this repository
-      const siteUrl = site ? (site.html_url || pagesSiteUrl(owner, name)) : '';
-
-      // 5) Remember and report
-      Object.assign(cfg, { publishedAt: exportedAt, siteUrl });
-      save();
-      syncPublishedState();
-      say('✓ ' + (created ? 'Published - created ' : 'Updated ') + full + ' (' + files.length + ' files)', 'ok');
-      showPublishResult(full, siteUrl, siteNote);
-      // on a phone the result box sits below the fold: bring the links into view
-      const resultEl = $('#syncResult');
-      if (resultEl && resultEl.scrollIntoView) resultEl.scrollIntoView({ block: 'end', behavior: 'smooth' });
-      if (site) watchPagesBuild(cfg, full);
-      notify(created ? 'Published to GitHub: ' + escapeHtml(full) : 'GitHub repository updated', '✓');
-    } catch (e) {
-      fail(e);
-    } finally {
-      if (btn) { btn.disabled = false; btn.classList.remove('is-busy'); }
-    }
-  }
-
-  // Reflect the stored publish state in the panel (button label, last result)
-  function syncPublishedState() {
-    const cfg = state.settings.sync || {};
-    const btn = $('#syncPublishBtn');
-    if (btn) btn.textContent = cfg.publishedAt && cfg.repo ? 'Push changes to GitHub' : 'Publish to GitHub';
-    if (cfg.publishedAt && cfg.repo && $('#syncResult') && !$('#syncResult').childElementCount) {
-      showPublishResult(cfg.repo, cfg.siteUrl || '', '');
-      const build = $('#syncResult .sync-build');
-      if (build) build.remove();
-    }
-  }
-
-  // The saving path: publishToGitHub without its status-line chatter, its
-  // dialogs and its Pages polling — Ctrl+S and closing Settings call this
-  // after the local save. Creates the repository on a first save-push too
-  // (the very first publish may well happen from a Ctrl+S), but never asks
-  // the replace-index.html question: a save-push only ever re-publishes the
-  // Lumen page over one Lumen already published (cfg.repo + publishedAt).
-  // Returns true when GitHub ends up holding the local content.
-  async function pushToGitHubQuiet() {
-    const cfg = state.settings.sync || {};
-    if (!cfg.token || !navigator.onLine) return false;   // nothing to push through
-    let pushCfg = cfg;
-    if (!cfg.repo || !cfg.publishedAt || !cfg.pages) {
-      // Publish settings are not complete enough to push quietly — finish
-      // them through the full flow once (it also creates the repository).
-      return publishToGitHub();
-    }
-    let me;
-    try {
-      me = await ghApi(cfg, 'GET', '/user');
-    } catch (e) {
-      notifyOutsideSettings('Push failed: ' + escapeHtml(e.message), '⚠');
-      return false;
-    }
-    const parsed = normalizeRepoName(cfg, me.login);
-    if (!parsed || !parsed.name) return false;
-    const full = parsed.owner + '/' + parsed.name;
-    const api = '/repos/' + full;
-    try {
-      // The remote content decides whether anything needs to be uploaded at
-      // all — an unchanged save must not create an empty GitHub commit.
-      let remoteSig = null;
-      try { remoteSig = syncSignature(JSON.parse(await ghRawFile(cfg, full, cfg.path || PUBLISH_FILE, cfg.branch || 'main'))); }
-      catch (e) { /* missing file or repository: publish it below */ }
-      const localSig = syncSignature({ pages: state.pages, doc: state.doc });
-      if (remoteSig && remoteSig.pages === localSig.pages) {
-        Object.assign(cfg, { repo: full, publishedAt: new Date().toISOString() });
-        save();
-        return true;                                  // GitHub is already up to date
-      }
-      const exportedAt = new Date().toISOString();
-      const html = exportSingleHTMLCore(true);
-      if (!html) throw new Error('Could not build the standalone page.');
-      const data = JSON.stringify({
-        pages: state.pages, bookmarks: state.bookmarks, annotations: state.annotations,
-        doc: state.doc, fileStore, version: 1, exportedAt,
-      }, null, 2);
-      const files = [
-        { path: 'index.html', text: html },
-        { path: PUBLISH_FILE, text: data },
-      ];
-      const message = 'Update ' + (state.doc.name || 'documentation') + ' with Lumen';
-      for (let i = 0; i < files.length; i++) {
-        const fileApi = api + '/contents/' + encodeGitPath(files[i].path);
-        let sha;
-        try { sha = (await ghApi(cfg, 'GET', fileApi + '?ref=' + encodeURIComponent(cfg.branch || 'main'))).sha; }
-        catch (e) { if (e.status !== 404) throw e; }
-        await ghApi(cfg, 'PUT', fileApi, { message, content: base64Utf8(files[i].text), branch: cfg.branch || 'main', ...(sha ? { sha } : {}) });
-      }
-      // A quiet push refreshes the github.io site too, but without the
-      // build polling — the previous build keeps serving while this one builds.
-      let site = null;
-      try {
-        try { site = await ghApi(cfg, 'GET', api + '/pages'); }
-        catch (e) { if (e.status !== 404) throw e; }
-        if (!site) site = await ghApi(cfg, 'POST', api + '/pages', { build_type: 'legacy', source: { branch: cfg.branch || 'main', path: '/' } });
-      } catch (e) { /* Pages is best-effort on a quiet push; the panel has the details */ }
-      const siteUrl = site ? (site.html_url || pagesSiteUrl(parsed.owner, parsed.name)) : cfg.siteUrl || '';
-      Object.assign(cfg, { repo: full, path: cfg.path || PUBLISH_FILE, publishedAt: exportedAt, siteUrl });
-      save();
-      syncPublishedState();
-      if ($('#syncResult')) showPublishResult(full, siteUrl, '');
-      if (site) watchPagesBuild(cfg, full);
-      notifyOutsideSettings('Pushed to ' + escapeHtml(full) + ' — site updating', '✓');
-      return true;
-    } catch (e) {
-      notifyOutsideSettings('Push failed: ' + escapeHtml(e.message), '⚠');
-      return false;
-    }
-  }
-
-  function saveAndPush() {
-    if (pushInFlight) return;   // one push at a time: the last save wins
-    pushInFlight = true;
-    Promise.resolve(pushToGitHubQuiet())
-      .catch(() => {})
-      .finally(() => { pushInFlight = false; });
-  }
-  let pushInFlight = false;
+  // -------- Publish & sync (GitHub) --------
+  // Lives in src/05a-publish.js, concatenated right after this file.
 
   // -------- AI assist (optional, bring-your-own-endpoint) --------
   // Works with any OpenAI-compatible chat completions API (OpenAI, OpenRouter,
@@ -6118,6 +6123,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     { id: 'toggle-sidebar', icon: '☰', label: 'Toggle sidebar', hint: 'S', run: () => toggleSidebar() },
     { id: 'toggle-toc', icon: '📋', label: 'Toggle on-page outline', hint: 'O', run: () => document.body.classList.toggle('toc-collapsed') },
     { id: 'reading-mode', icon: '📖', label: 'Toggle reading mode', hint: 'R', run: () => toggleReadingMode() },
+    { id: 'design', icon: '🖌', label: 'Design mode — show, hide, add and move parts', hint: 'D', run: openDesign },
     { id: 'viewer-mode', icon: '🔒', label: 'Toggle viewer mode (hide editing)', hint: 'V', run: toggleViewMode },
     { id: 'history', icon: '⏱', label: 'Version history (snapshots)', hint: 'H', run: openVersions },
     { id: 'files', icon: '🗂', label: 'Uploaded files (sizes, clean-up)', hint: '', editOnly: true, run: openFilesManager },
@@ -6129,6 +6135,8 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     { id: 'export-md', icon: '📄', label: 'Export as markdown zip', hint: '', run: exportMarkdown },
     { id: 'export-json', icon: '💾', label: 'Export JSON backup', hint: '', run: exportJSON },
     { id: 'new-doc', icon: '✨', label: 'New document from scratch', hint: '', editOnly: true, run: openNewDocModal },
+    { id: 'push', icon: '⇪', label: 'Save and push to GitHub', hint: 'Ctrl+S', editOnly: true, run: () => saveAndPush() },
+    { id: 'insert', icon: '＋', label: 'Insert a block (cards, table, video…)', hint: '', editOnly: true, run: () => { if (!$('#editorOverlay').classList.contains('open')) openEditor(state.currentPageId); setTimeout(openInsertGallery, 60); } },
     { id: 'sync', icon: '⬇', label: 'Check for updates (GitHub sync)', hint: '', run: () => checkForUpdates(true) },
     { id: 'back', icon: '←', label: 'Back (history)', hint: 'Alt+←', run: goBack },
     { id: 'shortcuts', icon: '⌨', label: 'Keyboard shortcuts', hint: '?', run: openShortcuts },
@@ -6500,6 +6508,14 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       { keys: ['R'], label: 'Reading mode' },
       { keys: ['V'], label: 'Viewer mode (hide editing)' },
       { keys: ['P'], label: 'Print / save as PDF' },
+      { keys: ['D'], label: 'Design mode' },
+    ] },
+    { title: 'Design mode', rows: [
+      { keys: ['D'], label: 'Open or leave Design mode' },
+      { keys: [MOD, 'Z'], label: 'Undo a design change' },
+      { keys: [MOD, 'Shift', 'Z'], label: 'Redo it' },
+      { keys: ['Alt', '↑'], label: 'Move the chosen part up (on its row)' },
+      { keys: ['Alt', '↓'], label: 'Move it down' },
     ] },
     { title: 'Edit', rows: [
       { keys: ['E'], label: 'Edit the current page' },
@@ -6520,6 +6536,12 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       { keys: ['F'], label: 'Fullscreen (also double-click the middle)' },
       { keys: ['P'], label: 'Picture-in-picture' },
       { keys: ['R'], label: 'Loop on / off' },
+      { keys: ['A'], label: 'A–B loop: press for the start, again for the end, once more to clear' },
+      { keys: ['B'], label: 'Bookmark this moment (press again at it to remove it)' },
+      { keys: ['Shift', '←', '→'], label: 'Previous / next bookmark' },
+      { keys: ['C'], label: 'Copy the frame shown' },
+      { keys: ['I'], label: 'Info panel on / off' },
+      { keys: ['Esc'], label: 'Close the player menu, then leave the mini player' },
       { keys: ['+', '−'], label: 'Scale up / down (25–150%)' },
       { keys: ['0–9'], label: 'Jump to 0–90% of the video' },
     ] },
@@ -6556,6 +6578,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if ($('#confirmModal').classList.contains('open')) { settleConfirm(false); return true; }
     if ($('#moreMenu').classList.contains('open')) { toggleMoreMenu(false); return true; }
     const editor = $('#editorOverlay');
+    if ($('#insertGallery') && $('#insertGallery').classList.contains('open')) { closeInsertGallery(); return true; }
     if (editor.classList.contains('open') && ($('#aiMenu').classList.contains('open') || $('#pageLinkDropdown').classList.contains('open'))) {
       $('#aiMenu').classList.remove('open');
       $('#pageLinkDropdown').classList.remove('open');
@@ -6567,6 +6590,8 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if ($('#cmdOverlay').classList.contains('open')) { closeCmd(); return true; }
     if ($('#searchResults').classList.contains('open')) { closeSearch(); return true; }
     if ($('#gridView').classList.contains('open')) { closeGrid(); return true; }
+    // v1.3.15 — Design mode is a layer too: Esc leaves it
+    if (designIsOpen()) { closeDesign(); return true; }
     if (editor.classList.contains('open')) { requestCloseEditor(); return true; }
     if (drawerOpen()) { toggleSidebar(false); return true; }
     if (document.body.classList.contains('reading-mode')) { toggleReadingMode(false); return true; }
@@ -6597,10 +6622,15 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     }
     if ((e.metaKey || e.ctrlKey) && hotkey(e, 's')) {
       e.preventDefault();
+      const cfg = state.settings.sync || {};
       if ($('#editorOverlay').classList.contains('open')) {
         saveEditorPage();
-        // v1.3.9 — saving also pushes to GitHub when the publish
-        // settings (token) are configured; the local save is done either way
+        // v1.3.15 — the local save is done either way; the push that follows
+        // uploads what changed and says plainly when it could not.
+        saveAndPush();
+      } else if (cfg.token && cfg.repo) {
+        // v1.3.15 — on a connected documentation Ctrl+S means "save and
+        // update the site" wherever the cursor is
         saveAndPush();
       } else exportSingleHTML();
       return;
@@ -6610,11 +6640,17 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       if (closeTopOverlay()) e.preventDefault();
       return;
     }
+    // v1.3.15 — undo / redo of design changes (outside text fields)
+    const dsInField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable;
+    if (designIsOpen() && (e.metaKey || e.ctrlKey) && !dsInField && !e.shiftKey && hotkey(e, 'z')) { e.preventDefault(); dsUndo(); return; }
+    if (designIsOpen() && (e.metaKey || e.ctrlKey) && !dsInField && (hotkey(e, 'y') || (e.shiftKey && hotkey(e, 'z')))) { e.preventDefault(); dsRedo(); return; }
     // Inside a text field nothing else fires
     const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) || e.target.isContentEditable;
     if (inInput) return;
     // Single-key shortcuts wait until every dialog, menu and the editor are closed
     if (overlayOpen()) return;
+    // v1.3.15 — while designing only D (leave) and ? (this list) work as single keys
+    if (designIsOpen() && !hotkey(e, 'd') && e.key !== '?') return;
     // Alt+← — back in local history
     if (e.altKey && (e.key === 'ArrowLeft' || physKey(e) === 'arrowleft')) { e.preventDefault(); goBack(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -6648,6 +6684,8 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if (hotkey(e, 'n')) { e.preventDefault(); openEditor(); return; }
     // b — bookmark
     if (hotkey(e, 'b')) { e.preventDefault(); toggleBookmark(state.currentPageId); return; }
+    // d — Design mode (v1.3.15)
+    if (hotkey(e, 'd')) { e.preventDefault(); toggleDesign(); return; }
     // p — print
     if (hotkey(e, 'p')) { e.preventDefault(); window.print(); return; }
     // ArrowUp/Down — scroll content
@@ -6687,9 +6725,15 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
         content: '# ' + (state.doc.name || 'Lumen') + '\n\nNo pages yet. Press N to create one.\n',
       }];
     }
+    // v1.3.15 — a sign-in link (#lumen-signin=…) hands the GitHub token to
+    // the browser that opens the published site; the address is cleaned at once
+    consumeSigninLink();
     configureMarked();
     applySettings();
     applyDocSettings();
+    // v1.3.15 — the saved design (page width, typeface, header look, brightness,
+    // what is shown) is put back at once; the page itself is mounted on render
+    if (typeof applyDesign === 'function') applyDesign(false);
     buildSearchIndex();
 
     // Mermaid config (follows the current theme)
@@ -6725,6 +6769,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     });
     // Page link dropdown
     $('#tbPageLink').addEventListener('click', (e) => { e.stopPropagation(); togglePageLinkDropdown(); });
+    initInsertGallery();
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#pageLinkDropdown') && !e.target.closest('#tbPageLink')) {
         $('#pageLinkDropdown').classList.remove('open');
@@ -6924,6 +6969,8 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
           state.bookmarks = data.bookmarks || [];
           state.annotations = data.annotations || {};
           if (data.doc) Object.assign(state.doc, data.doc);
+          // v1.3.15 — the backup carries the design too
+          if (data.design !== undefined) state.design = data.design || null;
           // Restore file store
           if (data.fileStore) {
             Object.keys(fileStore).forEach(k => delete fileStore[k]);
@@ -6931,6 +6978,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
             persistFileStore();
           }
           applyDocSettings();
+          applyDesign();
           buildSearchIndex();
           save();
           renderSidebar();
@@ -6953,7 +7001,8 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
       snapshot('Before reset');
       localStorage.removeItem(STORAGE_KEY);
       state.pages = getDefaultDocs().slice();
-      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.14', author: '', icon: '✦' };
+      state.doc = { name: 'Lumen', description: 'A single-file static documentation engine', version: '1.3.15', author: '', icon: '✦' };
+      state.design = null; // the design embedded in this file (if any) applies again
       state.bookmarks = [];
       state.annotations = {};
       state.currentPageId = null;
@@ -7032,8 +7081,25 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     const syncToken = $('#syncToken');
     if (syncToken) {
       syncToken.value = state.settings.sync.token || '';
-      syncToken.addEventListener('input', debounce((e) => { state.settings.sync.token = e.target.value.trim(); save(); }, 300));
+      // v1.3.15 — every change is stored at once, together with a second
+      // copy under its own key. A token is no longer lost to a quick
+      // close, a reload, or a failed write of the larger pages record.
+      const keepToken = () => {
+        state.settings.sync.token = syncToken.value.trim();
+        persistSecrets();
+        save();
+        paintTokenState();
+        const signin = $('#syncSigninBtn');
+        if (signin) signin.hidden = !(state.settings.sync.token && state.settings.sync.siteUrl);
+      };
+      syncToken.addEventListener('input', keepToken);
+      syncToken.addEventListener('change', keepToken);
+      paintTokenState();
     }
+    const syncSigninBtn = $('#syncSigninBtn');
+    if (syncSigninBtn) syncSigninBtn.addEventListener('click', copySigninLink);
+    const syncPill = $('#statusSync');
+    if (syncPill) syncPill.addEventListener('click', openSyncPanel);
     // Show / hide the token (a paste is easy to get wrong blind)
     const syncEye = $('#syncTokenEye');
     if (syncEye && syncToken) {
@@ -7066,6 +7132,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     }
     const syncPublishBtn = $('#syncPublishBtn');
     if (syncPublishBtn) syncPublishBtn.addEventListener('click', publishToGitHub);
+    if (syncPublishBtn) syncPublishBtn.addEventListener('keydown', (e) => { if (e.key === 'Enter') syncPublishBtn.click(); });
     syncPublishedState();
     const syncCheckBtn = $('#syncCheckBtn');
     if (syncCheckBtn) syncCheckBtn.addEventListener('click', () => checkForUpdates(true));
@@ -7084,20 +7151,28 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     const aiKey = $('#aiKey');
     if (aiKey) {
       aiKey.value = state.settings.ai.key || '';
-      aiKey.addEventListener('input', debounce((e) => { state.settings.ai.key = e.target.value.trim(); save(); }, 300));
+      aiKey.addEventListener('input', debounce((e) => { state.settings.ai.key = e.target.value.trim(); persistSecrets(); save(); }, 300));
+      aiKey.addEventListener('change', () => { state.settings.ai.key = aiKey.value.trim(); persistSecrets(); save(); });
     }
 
-    // Online / offline indicator
+    // Online / offline indicator. A save that could not be pushed while
+    // offline is pushed the moment the connection is back.
     updateNetStatus();
-    window.addEventListener('online', updateNetStatus);
+    window.addEventListener('online', () => {
+      updateNetStatus();
+      if (syncState.whenOnline) { syncState.whenOnline = false; saveAndPush(); }
+    });
     window.addEventListener('offline', updateNetStatus);
 
     // Storage stats
     updateStorageStats();
 
-    // Auto-check for updates (silent — just notifies)
-    if (state.settings.sync && state.settings.sync.auto && state.settings.sync.repo && navigator.onLine) {
-      setTimeout(() => checkForUpdates(false), 1500);
+    // v1.3.15 — a published site reads its data file when it opens and shows
+    // the newest version (nothing happens on a local file).
+    setTimeout(bootSiteSync, 300);
+    // Optional: also ask GitHub for a newer version when the page opens
+    if (state.settings.sync && state.settings.sync.auto && navigator.onLine) {
+      setTimeout(() => checkForUpdates(false), 1800);
     }
 
     // Search
@@ -7180,7 +7255,7 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     $('#exitReadingMode').addEventListener('click', () => toggleReadingMode(false));
     $$('.mode-btn').forEach(b => b.addEventListener('click', () => setEditorPane(b.dataset.pane)));
     // Unsaved-change indicator for every editor field
-    ['editorTitle', 'editorIcon', 'editorSection'].forEach(id => document.getElementById(id).addEventListener('input', refreshEditorDirty));
+    ['editorTitle', 'editorIcon', 'editorSection', 'editorCreated', 'editorUpdated'].forEach(id => document.getElementById(id).addEventListener('input', refreshEditorDirty));
     editorText.addEventListener('input', refreshEditorDirty);
     // v1.3.2 — auto-pattern: rewrite recognized patterns in the source text
     // v1.3.3 — pattern SUGGESTION: ghost hint + Tab to accept, Esc to dismiss.
@@ -7256,51 +7331,3 @@ document.getElementById('pw').addEventListener('keydown', function(e){ if(e.key 
     if (els[cmdActiveIndex]) els[cmdActiveIndex].scrollIntoView({ block: 'nearest' });
   }
 
-  // Public API
-  return {
-    init,
-    go,
-    closeEditor,
-    openEditor,
-    goNext,
-    goPrev,
-    goBack,
-    setTheme,
-    setDir,
-    setFont,
-    setAccent,
-    setCustomCss,
-    toggleViewMode,
-    openEditor,
-    openGrid,
-    openNewDocModal,
-    openVersions,
-    openFilesManager,
-    openShortcuts,
-    toggleSidebar,
-    toggleReadingMode,
-    openSearch,
-    openMathBox,
-    insertMathBox,
-    promptPassword,
-    setDateOrder,
-    uiConfirm,
-    exportSingleHTMLSecure,
-    exportMarkdown,
-    exportSingleHTML,
-    exportJSON,
-    handleFileDrop,
-    deletePage,
-    toggleBookmark,
-    checkForUpdates,
-    publishToGitHub,
-    scrollToAnchor,
-    toast,
-    sliderGo,
-    applyFormat,
-    getState: () => state,
-  };
-})();
-
-// Expose globally for inline onclick handlers
-window.Lumen = Lumen;

@@ -20,8 +20,8 @@
   })();
 </script>
 
-<div class="bg-grid"></div>
-<div class="bg-aurora">
+<div class="bg-grid" data-part="bg.grid"></div>
+<div class="bg-aurora" data-part="bg.aurora">
   <div class="orb orb-1"></div>
   <div class="orb orb-2"></div>
 </div>
@@ -35,20 +35,24 @@
 <div class="app">
   <!-- TOPBAR -->
   <header class="topbar" role="banner">
-    <button class="icon-btn" id="toggleSidebar" type="button" title="Toggle sidebar (S)" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true">
+    <div class="ds-slot" data-slot="topbar.start">
+    <button class="icon-btn" id="toggleSidebar" data-part="top.menu" type="button" title="Toggle sidebar (S)" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
     </button>
-    <a class="brand" id="brandHome" href="#" title="Go to the first page">
+    <a class="brand" id="brandHome" data-part="top.brand" href="#" title="Go to the first page">
       <span class="brand-dot"></span>
       <span class="brand-text">Lumen</span>
       <span class="brand-version">v1.2.1</span>
     </a>
-    <div class="search-wrap">
+    </div>
+    <div class="ds-slot" data-slot="topbar.center">
+    <div class="search-wrap" data-part="top.search">
       <input type="text" class="search-input" id="searchInput" placeholder="Search pages…" autocomplete="off" aria-label="Search pages" role="combobox" aria-expanded="false" aria-controls="searchResults" aria-autocomplete="list">
       <span class="search-kbd" id="searchKbd">⌘K</span>
     </div>
-    <div class="topbar-actions">
-      <div class="topbar-group">
+    </div>
+    <div class="ds-slot" data-slot="topbar.end">
+      <div class="topbar-group" data-part="top.tools">
         <button class="icon-btn" id="saveFileBtn" type="button" title="Save this file — download a fresh working copy (Ctrl+S)" aria-label="Save this file">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
         </button>
@@ -59,7 +63,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
         </button>
       </div>
-      <div class="topbar-group topbar-group-nav">
+      <div class="topbar-group topbar-group-nav" data-part="top.nav">
         <button class="icon-btn" id="openGrid" type="button" title="Outline — all pages (G)" aria-label="Outline">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
         </button>
@@ -70,7 +74,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
         </button>
       </div>
-      <div class="topbar-group topbar-secondary">
+      <div class="topbar-group topbar-secondary" data-part="top.secondary">
         <button class="icon-btn" id="exportBtn" type="button" title="Export menu" aria-label="Export" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         </button>
@@ -81,7 +85,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
       </div>
-      <button class="icon-btn more-btn" id="moreBtn" type="button" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">
+      <button class="icon-btn more-btn" id="moreBtn" data-part="top.more" type="button" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">
         <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
       </button>
     </div>
@@ -93,7 +97,7 @@
   <!-- CONTENT -->
   <main class="content" id="content">
     <article class="page" id="page"></article>
-    <button class="back-to-top" id="backToTop" type="button" aria-label="Back to top">
+    <button class="back-to-top" id="backToTop" data-part="float.top" type="button" aria-label="Back to top">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="18 15 12 9 6 15"/></svg>
     </button>
   </main>
@@ -106,15 +110,20 @@
 
   <!-- STATUS BAR -->
   <footer class="statusbar">
-    <div class="status-progress-bar" id="statusProgressBar" aria-hidden="true"></div>
-    <span class="status-item status-page"><span class="status-dot"></span><span id="statusPage">Ready</span></span>
-    <span class="status-item optional"><span id="statusWords">0 words</span></span>
-    <span class="status-item optional"><span id="statusReading">0 min read</span></span>
-    <span class="status-item"><span id="statusProgress">0%</span>&nbsp;read</span>
-    <span class="status-item right"><span id="statusNet" class="net-online">Online</span></span>
-    <span class="status-item optional" id="statusVisitedWrap"><span id="statusLastVisited"></span></span>
-    <span class="status-item optional" id="statusLangWrap"><span id="statusLang">EN · LTR</span></span>
-    <button class="status-btn" id="openShortcutsBtn" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><kbd>?</kbd><span class="status-btn-label">Shortcuts</span></button>
+    <div class="status-progress-bar" id="statusProgressBar" data-part="status.bar" aria-hidden="true"></div>
+    <div class="ds-slot" data-slot="status.start">
+    <span class="status-item status-page" data-part="status.page"><span class="status-dot"></span><span id="statusPage">Ready</span></span>
+    <span class="status-item optional" data-part="status.words"><span id="statusWords">0 words</span></span>
+    <span class="status-item optional" data-part="status.reading"><span id="statusReading">0 min read</span></span>
+    <span class="status-item" data-part="status.progress"><span id="statusProgress">0%</span>&nbsp;read</span>
+    </div>
+    <div class="ds-slot" data-slot="status.end">
+    <span class="status-item right" data-part="status.net"><span id="statusNet" class="net-online">Online</span></span>
+    <span class="status-item optional" id="statusVisitedWrap" data-part="status.visited"><span id="statusLastVisited"></span></span>
+    <span class="status-item optional" id="statusLangWrap" data-part="status.lang"><span id="statusLang">EN · LTR</span></span>
+    <button class="status-btn status-sync" id="statusSync" data-part="status.sync" type="button" hidden>GitHub</button>
+    <button class="status-btn" id="openShortcutsBtn" data-part="status.shortcuts" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><kbd>?</kbd><span class="status-btn-label">Shortcuts</span></button>
+    </div>
   </footer>
 </div>
 
@@ -232,6 +241,7 @@
           <input type="password" class="setting-input" id="syncToken" placeholder="GitHub token - paste it here" aria-label="GitHub token" autocomplete="off" spellcheck="false">
           <button class="btn" type="button" id="syncTokenEye" aria-pressed="false" aria-label="Show the token">Show</button>
         </div>
+        <div class="setting-hint sync-token-state" id="syncTokenState" role="status">The token is kept in this browser as soon as you paste it.</div>
         <input type="text" class="setting-input" id="syncRepo" placeholder="owner/repository" aria-label="GitHub repository" autocomplete="off" spellcheck="false">
         <div class="sync-row">
           <div class="btn-row seg" role="group" aria-label="Repository visibility">
@@ -244,9 +254,10 @@
           <button class="btn btn-primary" id="syncPublishBtn" type="button">Publish to GitHub</button>
           <button class="btn" id="syncCheckBtn" type="button">Check for updates</button>
         </div>
-        <div class="setting-hint" id="syncStatus" role="status" aria-live="polite">One click creates the repository, uploads this documentation (index.html + lumen-data.json) and switches on GitHub Pages.</div>
+        <button class="btn sync-signin" type="button" id="syncSigninBtn" hidden>Copy sign-in link for the site</button>
+        <div class="setting-hint" id="syncStatus" role="status" aria-live="polite">One click creates the repository, uploads this documentation (index.html + lumen-data.json) and switches on GitHub Pages. From then on, every save uploads only what changed.</div>
         <div class="sync-result" id="syncResult"></div>
-        <div class="setting-hint">After that, saving a page (Ctrl+S) or closing these settings pushes the changes to GitHub and refreshes the site automatically.</div>
+        <div class="setting-hint">After the first publish, saving a page (Ctrl+S) or closing these settings pushes the changes to GitHub; the site shows them on its next visit. The small indicator at the bottom right of the page tells whether GitHub is up to date. To edit the published site itself, open it once with the sign-in link — the token is then kept in that browser as well.</div>
         <details class="sync-advanced">
           <summary>Advanced</summary>
           <label class="sync-field">Branch for update checks<input type="text" class="setting-input" id="syncBranch" placeholder="main" autocomplete="off"></label>
@@ -366,6 +377,8 @@
       <input type="text" class="editor-title-input" id="editorIcon" placeholder="icon" aria-label="Page icon" value="📄">
       <input type="text" class="editor-title-input" id="editorTitle" placeholder="Page title…" aria-label="Page title">
       <input type="text" class="editor-title-input" id="editorSection" placeholder="Section" aria-label="Section" list="sectionList" autocomplete="off">
+      <label class="editor-date" title="Release date of this page (shown when the design has a Release date part)"><span>Released</span><input type="date" class="editor-date-input" id="editorCreated" aria-label="Release date"></label>
+      <label class="editor-date" title="Last update of this page — follows the save unless you type a date"><span>Updated</span><input type="date" class="editor-date-input" id="editorUpdated" aria-label="Last updated date"></label>
       <datalist id="sectionList"></datalist>
     </div>
     <span class="editor-status" aria-live="polite"><span class="dirty-dot" aria-hidden="true"></span><span id="editorStatusText">All changes saved</span></span>
@@ -413,6 +426,10 @@
       <button class="tb-btn" type="button" data-fmt="tour" title="Clickable screenshot walkthrough" aria-label="Screenshot walkthrough">📷</button>
       <button class="tb-btn" type="button" data-fmt="embed" title="Embed external page (https)" aria-label="Embed page">🌐</button>
     </div>
+    <div class="toolbar-divider"></div>
+    <div class="toolbar-group">
+      <button class="tb-btn tb-extra" type="button" id="tbInsert" title="Insert — every block with a ready example" aria-label="Insert a block" aria-expanded="false" aria-controls="insertGallery"><span class="tb-extra-plus" aria-hidden="true">＋</span><span class="tb-extra-label">Extra</span></button>
+    </div>
     <div class="toolbar-spacer"></div>
     <button class="tb-btn" type="button" id="tbAI" title="AI assist — improve, fix, summarize, translate (select text first)" aria-label="AI assist">✨</button>
     <button class="tb-btn" type="button" id="tbUpload" title="Upload file (image/audio/video/pdf/csv/html — HTML is embedded as a live page)" aria-label="Upload file">📎</button>
@@ -430,6 +447,9 @@
 
   <!-- AI actions dropdown -->
   <div class="page-link-dropdown" id="aiMenu"></div>
+
+  <!-- v1.3.15 — Insert gallery ("Extra" in the toolbar): every block with a ready example -->
+  <div class="insert-gallery" id="insertGallery" role="dialog" aria-label="Insert a block"></div>
 
   <!-- Drag-drop hint -->
   <div class="editor-drophint" id="editorDropHint">Drop files to embed</div>
